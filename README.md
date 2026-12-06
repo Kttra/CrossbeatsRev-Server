@@ -11,6 +11,21 @@ A toolkit for running **crossbeats REV. SUNRISE** without SEGA's online service.
 
 * crossbeats REV. SUNRISE
 
+## Features
+
+* **No music selection timeout**: the timer on the music selection screen is set to infinite.
+* **More songs**: loads more songs than the original offline patch.
+* **Borderless window mode**: run the game borderless instead of being forced into fullscreen.
+* **No aime password prompt**: the aime password prompt is skipped.
+* **Automatic song mounting**: all songs in the game's `\Mount\Option` directory are mounted automatically.
+
+## Controls
+
+| Key | Action |
+| --- | ------ |
+| `C` | Add a coin |
+| Hold `Enter` | Scan the virtual aime card |
+
 ## Getting started
 
 1. Set up the server by following the install guides in [`artemis/docs`](artemis/docs/) (Windows, Linux or Docker).
