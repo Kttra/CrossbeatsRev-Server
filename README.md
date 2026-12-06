@@ -13,6 +13,9 @@ A toolkit for running **crossbeats REV. SUNRISE** without SEGA's online service.
 
 ## Features
 
+<details>
+<summary>Click to show feature details</summary>
+
 * **No music selection timeout**: the timer on the music selection screen is set to infinite.
 * **More songs**: loads more songs than the original offline patch.
 * **Borderless window mode**: run the game borderless instead of being forced into fullscreen.
@@ -21,7 +24,12 @@ A toolkit for running **crossbeats REV. SUNRISE** without SEGA's online service.
 * **Pause when not focused**: set `pauseWhenNotFocused` in the `[gfx]` section of `segatools.ini` to choose whether the game keeps rendering in the background when its window isn't selected.
 * **Resolution / window size**: set `width` and `height` in the `[gfx]` section of `segatools.ini` (both must be set; the game's own 1920x1080 is used by default).
 
+</details>
+
 ## Controls
+
+<details>
+<summary>Click to show keyboard bindings</summary>
 
 | Key | Action |
 | --- | ------ |
@@ -33,6 +41,8 @@ A toolkit for running **crossbeats REV. SUNRISE** without SEGA's online service.
 | `Esc` | Menu back / exit |
 
 All keys can be rebound in `segatools.ini` (`[revio]` and `[aime]` sections) using [virtual-key codes](https://docs.microsoft.com/en-us/windows/win32/inputdev/virtual-key-codes).
+
+</details>
 
 ## Setup
 
@@ -151,6 +161,9 @@ $lines=([IO.File]::ReadAllText($p) -split "\r?\n") | Where-Object { $_.Trim() -n
 
 ## Database maintenance
 
+<details>
+<summary>Click to show database details</summary>
+
 Connect and inspect:
 
 ```bat
@@ -202,7 +215,12 @@ and import the backup:
 mariadb -u root -p < aime_backup.sql
 ```
 
+</details>
+
 ## Credits
+
+<details>
+<summary>Click to show credits</summary>
 
 This toolkit is built on the work of these projects, modified here to support crossbeats REV. SUNRISE only:
 
@@ -210,3 +228,5 @@ This toolkit is built on the work of these projects, modified here to support cr
 * [Segatools](https://gitea.tendokyu.moe/Hay1tsme/segatools): loaders and hardware emulators, originally by Hay1tsme and contributors
 
 See the original repositories for their full documentation, supported games and credits, and the `LICENSE` files in this repository for license terms.
+
+</details>
