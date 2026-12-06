@@ -1,11 +1,12 @@
 # CrossBeats Rev Toolkit
 
-A toolkit for running **crossbeats REV. SUNRISE** without SEGA's online service. It bundles two projects, each trimmed down and improved to support this one game:
+A toolkit for running **crossbeats REV. SUNRISE** without SEGA's online service. It bundles multiple projects, each trimmed down and improved to support this one game:
 
 | Component | What it does | Docs |
 | --------- | ------------ | ---- |
 | [`artemis`](artemis/) | Network service emulator (ALL.NET and the game's server-side services) | [artemis/readme.md](artemis/readme.md) |
 | [`segatools`](segatools/) | Loaders and hardware emulators for the Nu and ALLS platforms | [segatools/README.md](segatools/README.md) |
+| Rev_v11_automount.exe | Original crossbeats launch executable file updated with new features | [features](#features) |
 
 ## Supported game
 
@@ -14,19 +15,19 @@ A toolkit for running **crossbeats REV. SUNRISE** without SEGA's online service.
 ## Features
 
 * **No music selection timeout**: the timer on the music selection screen is set to infinite.
-* **More songs**: loads more songs than the original offline patch.
+* **More songs**: loads more songs than the original 1.0 offline patch.
 * **Borderless window mode**: run the game borderless instead of being forced into fullscreen.
 * **No aime password prompt**: the 4-digit passcode keypad is skipped when logging in with an existing aime profile.
-* **Automatic song mounting**: every folder under the game's `Mount\Option` directory whose name starts with `0` (`0000`, `0001`, ... `0068`, `0100`, ...) is mounted automatically, instead of the fixed list hardcoded in the original exe. `9999` is still mounted first.
+* **Automatic content mounting**: every folder under the game's `Mount\Option` directory whose name starts with `0` (`0000`, `0001`, ... `0068`, `0100`, ...) is mounted automatically, instead of the fixed list hardcoded in the original exe. `9999` is still mounted first.
 * **Pause when not focused**: set `pauseWhenNotFocused` in the `[gfx]` section of `segatools.ini` to choose whether the game keeps rendering in the background when its window isn't selected.
-* **Resolution / window size**: set `width` and `height` in the `[gfx]` section of `segatools.ini` (both must be set; the game's own 1920x1080 is used by default).
+* **Resolution / window size**: set `width` and `height` in the `[gfx]` section of `segatools.ini` (both must be set, the game's own 1920x1080 is used by default).
 
 ## Controls
 
 | Key | Action |
 | --- | ------ |
 | `C` | Add a coin |
-| Hold `Enter` | Scan the virtual aime card (holding is required, a quick tap does not register) |
+| Hold `Enter` | Scan the virtual aime card |
 | `Space` | Test button (operator menu) |
 | `H` | Service button |
 | `Up` / `Down` | Menu up / down |
@@ -139,10 +140,10 @@ python index.py
 
 ### 7. Add songs
 
-Put song folders in `Mount\Option` inside the game folder (see [Features](#features)). If you ever edit `resource\ArchiveList\MusicArchiveList.csv`, run this from the game folder afterwards to normalise line endings and trailing commas:
+Put song folders in `Mount\Option` inside the game folder. If you ever edit `..\artemis\titles\cxb\data\rss2\MusicArchiveList-NonOmni.csv`, run this from the game folder afterwards to normalise line endings and trailing commas:
 
 ```powershell
-$p=Join-Path $PWD 'resource\ArchiveList\MusicArchiveList.csv'
+$p = Join-Path $PWD 'artemis\titles\cxb\data\rss2\MusicArchiveList-NonOmni.csv'
 $lines=([IO.File]::ReadAllText($p) -split "\r?\n") | Where-Object { $_.Trim() -ne '' } | ForEach-Object { if ($_.EndsWith(',')) { $_ } else { $_ + ',' } }
 [IO.File]::WriteAllText($p,($lines -join "`r`n"),(New-Object Text.UTF8Encoding $false))
 ```
