@@ -6,7 +6,7 @@ A toolkit for running **crossbeats REV. SUNRISE** without SEGA's online service.
 | --------- | ------------ | ---- |
 | [`artemis`](artemis/) | Network service emulator (ALL.NET and the game's server-side services) | [artemis/readme.md](artemis/readme.md) |
 | [`segatools`](segatools/) | Loaders and hardware emulators for the Nu and ALLS platforms | [segatools/README.md](segatools/README.md) |
-| Rev_v11_automount.exe | Original crossbeats launch executable file updated with new features | [features](#features) |
+| [`Rev_v11_automount.exe`](scripts/) | Original crossbeats launch executable file updated with new features | [features](#features) |
 
 ## Supported game
 
