@@ -1,6 +1,6 @@
-# CrossBeats-Rev-Toolkit
+# CrossBeats Rev Toolkit
 
-A toolkit for running **crossbeats REV. SUNRISE** without SEGA's online service. It bundles two projects, each trimmed down to support this one game:
+A toolkit for running **crossbeats REV. SUNRISE** without SEGA's online service. It bundles two projects, each trimmed down and improved to support this one game:
 
 | Component | What it does | Docs |
 | --------- | ------------ | ---- |
@@ -9,7 +9,7 @@ A toolkit for running **crossbeats REV. SUNRISE** without SEGA's online service.
 
 ## Supported game
 
-* crossbeats REV. SUNRISE
+* Crossbeats REV. SUNRISE
 
 ## Features
 
@@ -18,6 +18,8 @@ A toolkit for running **crossbeats REV. SUNRISE** without SEGA's online service.
 * **Borderless window mode**: run the game borderless instead of being forced into fullscreen.
 * **No aime password prompt**: the 4-digit passcode keypad is skipped when logging in with an existing aime profile.
 * **Automatic song mounting**: every folder under the game's `Mount\Option` directory whose name starts with `0` (`0000`, `0001`, ... `0068`, `0100`, ...) is mounted automatically, instead of the fixed list hardcoded in the original exe. `9999` is still mounted first.
+* **Pause when not focused**: set `pauseWhenNotFocused` in the `[gfx]` section of `segatools.ini` to choose whether the game keeps rendering in the background when its window isn't selected.
+* **Resolution / window size**: set `width` and `height` in the `[gfx]` section of `segatools.ini` (both must be set; the game's own 1920x1080 is used by default).
 
 ## Controls
 
@@ -33,6 +35,9 @@ A toolkit for running **crossbeats REV. SUNRISE** without SEGA's online service.
 All keys can be rebound in `segatools.ini` (`[revio]` and `[aime]` sections) using [virtual-key codes](https://docs.microsoft.com/en-us/windows/win32/inputdev/virtual-key-codes).
 
 ## Setup
+
+<details>
+<summary>Click to show setup instructions</summary>
 
 The **game folder** is the folder that contains the game exe, `inject.exe` and `cxbhook.dll`, with the `artemis` folder inside it. The examples below use `C:\cxbs`, but any location works. Run commands from the game folder. For more background, see the upstream [ARTEMiS Windows install guide](artemis/docs/INSTALL_WINDOWS.md).
 
@@ -142,6 +147,8 @@ $lines=([IO.File]::ReadAllText($p) -split "\r?\n") | Where-Object { $_.Trim() -n
 [IO.File]::WriteAllText($p,($lines -join "`r`n"),(New-Object Text.UTF8Encoding $false))
 ```
 
+</details>
+
 ## Database maintenance
 
 Connect and inspect:
@@ -197,4 +204,9 @@ mariadb -u root -p < aime_backup.sql
 
 ## Credits
 
-This toolkit is based on [ARTEMiS](artemis/readme.md) and [Segatools](segatools/README.md). See each project's own documentation and license for details.
+This toolkit is built on the work of these projects, modified here to support crossbeats REV. SUNRISE only:
+
+* [ARTEMiS](https://gitea.tendokyu.moe/Hay1tsme/artemis): network service emulator, by Hay1tsme and contributors
+* [Segatools](https://gitea.tendokyu.moe/Hay1tsme/segatools): loaders and hardware emulators, originally by Hay1tsme and contributors
+
+See the original repositories for their full documentation, supported games and credits, and the `LICENSE` files in this repository for license terms.
