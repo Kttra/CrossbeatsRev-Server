@@ -13,9 +13,6 @@ A toolkit for running **crossbeats REV. SUNRISE** without SEGA's online service.
 
 ## Features
 
-<details>
-<summary>Click to show feature details</summary>
-
 * **No music selection timeout**: the timer on the music selection screen is set to infinite.
 * **More songs**: loads more songs than the original offline patch.
 * **Borderless window mode**: run the game borderless instead of being forced into fullscreen.
@@ -23,8 +20,6 @@ A toolkit for running **crossbeats REV. SUNRISE** without SEGA's online service.
 * **Automatic song mounting**: every folder under the game's `Mount\Option` directory whose name starts with `0` (`0000`, `0001`, ... `0068`, `0100`, ...) is mounted automatically, instead of the fixed list hardcoded in the original exe. `9999` is still mounted first.
 * **Pause when not focused**: set `pauseWhenNotFocused` in the `[gfx]` section of `segatools.ini` to choose whether the game keeps rendering in the background when its window isn't selected.
 * **Resolution / window size**: set `width` and `height` in the `[gfx]` section of `segatools.ini` (both must be set; the game's own 1920x1080 is used by default).
-
-</details>
 
 ## Controls
 
@@ -219,14 +214,9 @@ mariadb -u root -p < aime_backup.sql
 
 ## Credits
 
-<details>
-<summary>Click to show credits</summary>
-
 This toolkit is built on the work of these projects, modified here to support crossbeats REV. SUNRISE only:
 
 * [ARTEMiS](https://gitea.tendokyu.moe/Hay1tsme/artemis): network service emulator, by Hay1tsme and contributors
 * [Segatools](https://gitea.tendokyu.moe/Hay1tsme/segatools): loaders and hardware emulators, originally by Hay1tsme and contributors
 
 See the original repositories for their full documentation, supported games and credits, and the `LICENSE` files in this repository for license terms.
-
-</details>
