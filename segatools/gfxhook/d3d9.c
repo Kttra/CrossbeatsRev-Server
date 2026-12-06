@@ -33,8 +33,14 @@ static HRESULT STDMETHODCALLTYPE my_IDirect3D9Ex_CreateDevice(
         DWORD flags,
         D3DPRESENT_PARAMETERS *pp,
         IDirect3DDevice9 **pdev);
+static HRESULT STDMETHODCALLTYPE my_IDirect3DDevice9_Reset(
+        IDirect3DDevice9 *self,
+        D3DPRESENT_PARAMETERS *pp);
 
 static struct gfx_config gfx_config;
+static HWND gfx_hwnd;
+static IDirect3D9 *gfx_real_d3d;
+static UINT gfx_adapter;
 static Direct3DCreate9_t next_Direct3DCreate9;
 static Direct3DCreate9Ex_t next_Direct3DCreate9Ex;
 
@@ -49,6 +55,25 @@ static const struct hook_symbol gfx_hooks[] = {
         .link   = (void **) &next_Direct3DCreate9Ex,
     },
 };
+
+/* Window size to use for borderless placement: ini override, else game's */
+static UINT gfx_target_width(const D3DPRESENT_PARAMETERS *pp)
+{
+    if (gfx_config.width > 0 && gfx_config.height > 0) {
+        return (UINT) gfx_config.width;
+    }
+
+    return pp->BackBufferWidth;
+}
+
+static UINT gfx_target_height(const D3DPRESENT_PARAMETERS *pp)
+{
+    if (gfx_config.width > 0 && gfx_config.height > 0) {
+        return (UINT) gfx_config.height;
+    }
+
+    return pp->BackBufferHeight;
+}
 
 void gfx_d3d9_hook_init(const struct gfx_config *cfg, HINSTANCE self)
 {
@@ -236,7 +261,44 @@ static HRESULT STDMETHODCALLTYPE my_IDirect3D9_CreateDevice(
         dprintf("Gfx: Using adapter %d\n", gfx_config.monitor);
     }
 
-    return IDirect3D9_CreateDevice(real, adapter, type, hwnd, flags, pp, pdev);
+    if (pp != NULL && pp->BackBufferWidth > 0 && pp->BackBufferHeight > 0) {
+        gfx_util_bb_width = pp->BackBufferWidth;
+        gfx_util_bb_height = pp->BackBufferHeight;
+    }
+
+    if (gfx_config.borderless) {
+        /* Borderless windowed: size/position the window on the chosen monitor */
+        gfx_util_place_borderless(
+                hwnd,
+                IDirect3D9_GetAdapterMonitor(real, adapter),
+                gfx_target_width(pp),
+                gfx_target_height(pp),
+                gfx_config.borderless == 2);
+    }
+
+    HRESULT hr = IDirect3D9_CreateDevice(real, adapter, type, hwnd, flags, pp, pdev);
+
+    if (SUCCEEDED(hr) && pdev != NULL && *pdev != NULL && gfx_config.windowed) {
+        struct com_proxy *dev_proxy;
+        IDirect3DDevice9Vtbl *dev_vtbl;
+
+        gfx_hwnd = hwnd;
+        gfx_real_d3d = real;
+        gfx_adapter = adapter;
+
+        /* Wrap the device so the game's own Reset() calls can't switch us
+           back to exclusive fullscreen (which auto-minimizes on focus loss) */
+        if (SUCCEEDED(com_proxy_wrap(&dev_proxy, *pdev, sizeof(*(*pdev)->lpVtbl)))) {
+            dev_vtbl = dev_proxy->vptr;
+            dev_vtbl->Reset = my_IDirect3DDevice9_Reset;
+            *pdev = (IDirect3DDevice9 *) dev_proxy;
+            dprintf("Gfx: Wrapped IDirect3DDevice9 to force windowed Reset\n");
+        } else {
+            dprintf("Gfx: Failed to wrap IDirect3DDevice9, Reset not hooked\n");
+        }
+    }
+
+    return hr;
 }
 
 static HRESULT STDMETHODCALLTYPE my_IDirect3D9Ex_CreateDevice(
@@ -258,4 +320,38 @@ static HRESULT STDMETHODCALLTYPE my_IDirect3D9Ex_CreateDevice(
             flags,
             pp,
             pdev);
+}
+
+static HRESULT STDMETHODCALLTYPE my_IDirect3DDevice9_Reset(
+        IDirect3DDevice9 *self,
+        D3DPRESENT_PARAMETERS *pp)
+{
+    struct com_proxy *proxy;
+    IDirect3DDevice9 *real;
+
+    proxy = com_proxy_downcast(self);
+    real = proxy->real;
+
+    dprintf("Gfx: IDirect3DDevice9::Reset hook hit\n");
+
+    if (pp != NULL && gfx_config.windowed) {
+        pp->Windowed = TRUE;
+        pp->FullScreen_RefreshRateInHz = 0;
+    }
+
+    if (pp != NULL && pp->BackBufferWidth > 0 && pp->BackBufferHeight > 0) {
+        gfx_util_bb_width = pp->BackBufferWidth;
+        gfx_util_bb_height = pp->BackBufferHeight;
+    }
+
+    if (pp != NULL && gfx_config.borderless && gfx_hwnd != NULL && gfx_real_d3d != NULL) {
+        gfx_util_place_borderless(
+                gfx_hwnd,
+                IDirect3D9_GetAdapterMonitor(gfx_real_d3d, gfx_adapter),
+                gfx_target_width(pp),
+                gfx_target_height(pp),
+                gfx_config.borderless == 2);
+    }
+
+    return IDirect3DDevice9_Reset(real, pp);
 }
