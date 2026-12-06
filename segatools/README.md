@@ -1,7 +1,5 @@
 # Segatools
 
-Version: `2024-09-30`
-
 Loaders and hardware emulators for SEGA games that run on the Nu and ALLS platforms. This toolkit's copy is trimmed down
 to support **crossbeats REV. SUNRISE** only.
 
