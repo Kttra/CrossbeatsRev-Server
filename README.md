@@ -23,9 +23,6 @@ A toolkit for running **crossbeats REV. SUNRISE** without SEGA's online service.
 
 ## Controls
 
-<details>
-<summary>Click to show keyboard bindings</summary>
-
 | Key | Action |
 | --- | ------ |
 | `C` | Add a coin |
@@ -36,8 +33,6 @@ A toolkit for running **crossbeats REV. SUNRISE** without SEGA's online service.
 | `Esc` | Menu back / exit |
 
 All keys can be rebound in `segatools.ini` (`[revio]` and `[aime]` sections) using [virtual-key codes](https://docs.microsoft.com/en-us/windows/win32/inputdev/virtual-key-codes).
-
-</details>
 
 ## Setup
 
