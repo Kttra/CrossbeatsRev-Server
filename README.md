@@ -1,6 +1,6 @@
-# CrossBeats Rev Toolkit
+# CrossBeats Rev Server
 
-A toolkit for running **Crossbeats Rev. Sunrise** without SEGA's online service. It bundles multiple projects, each trimmed down and improved to support this one game:
+A solution for running **Crossbeats Rev. Sunrise** without SEGA's online service. It bundles multiple projects, each trimmed down and improved to support this one game:
 
 | Component | What it does | Docs |
 | --------- | ------------ | ---- |
@@ -200,9 +200,9 @@ mariadb -u root -p < aime_backup.sql
 
 ## Credits
 
-This toolkit is built on the work of these projects, modified here to support crossbeats REV. SUNRISE only:
+This solution has been modified and improved to better support and setup for Crossbeats Rev. Sunrise. Below are the projects that it has branched off from:
 
 * [ARTEMiS](https://gitea.tendokyu.moe/Hay1tsme/artemis): network service emulator, by Hay1tsme and contributors
 * [Segatools](https://gitea.tendokyu.moe/Hay1tsme/segatools): loaders and hardware emulators, originally by Hay1tsme and contributors
 
-See the original repositories for their full documentation, supported games and credits, and the `LICENSE` files in this repository for license terms.
+See the original repositories for their full documentation, supported games, and differences.
