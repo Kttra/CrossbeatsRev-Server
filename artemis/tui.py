@@ -11,6 +11,9 @@ from sqlalchemy.engine import Row
 import inflection
 
 from core.data import Data
+from core.data.schema.card import aime_card
+from core.data.schema.user import aime_user
+from core.data.schema.arcade import arcade as arcade_table, machine as machine_table
 from core.config import CoreConfig
 from core.const import AllnetCountryCode
 
@@ -122,6 +125,24 @@ class State:
         self.search_results = []
 
 state = State()
+
+def _card_status(card) -> str:
+    locked = bool(card['is_locked'])
+    banned = bool(card['is_banned'])
+    if locked and banned:
+        return "Locked and Banned"
+    if banned:
+        return "Banned"
+    if locked:
+        return "Locked"
+    return "Available"
+
+def _is_access_code(code: str) -> bool:
+    return len(code) == 20 and code.isascii() and code.isdigit()
+
+def _is_number(value: str) -> bool:
+    return value.isascii() and value.isdigit()
+
 data: Data = None
 loop: asyncio.AbstractEventLoop = asyncio.new_event_loop()
 
@@ -417,21 +438,35 @@ class SearchResultsView(Frame):
                 elif len(name) > 8:
                     name = usr['username'][:5] + "..."
                 
-                opts.append((f"{usr['id']:05d} | {name} | {usr['permissions']:08b} | {usr['email']}", state.SelectedUser(usr["id"], str(usr['username']))))
+                opts.append((f"{usr['id']:05d} | {name} | {int(usr['permissions'] or 0):08b} | {usr['email']}", state.SelectedUser(usr["id"], str(usr['username']))))
         
         elif state.search_type == "arcade":
             layout.add_widget(Label("      ID   | Name | Country | # Machines "))
             layout.add_widget(Divider())
             
             for ac in state.search_results:
-                name = str(ac['name'])
+                name = str(ac['name'] or '')
                 if len(name) < 8:
-                    name = str(ac['name']) + ' ' * (8 - len(name))
+                    name = name + ' ' * (8 - len(name))
                 elif len(name) > 8:
-                    name = ac['name'][:5] + "..."
+                    name = name[:5] + "..."
                 
-                opts.append((f"{ac['id']:04X} | {name} | {ac['country']} | {usr['mech_ct']}", state.SelectedArcade(ac["id"], ac['country'], str(ac['name']))))
+                opts.append((f"{ac['id']:04X} | {name} | {ac['country']} | {ac['mech_ct']}", state.SelectedArcade(ac["id"], ac['country'], str(ac['name'] or ''))))
             
+        elif state.search_type == "machine":
+            layout.add_widget(Label("      ID | Serial          | Arcade | Game | Cab | Memo"))
+            layout.add_widget(Divider())
+
+            for mc in state.search_results:
+                opts.append((f"{mc['id']:05d} | {str(mc['serial']):<15} | {mc['arcade']:05d} | {str(mc['game'] or '-'):<4} | {'Yes' if mc['is_cab'] else 'No':<3} | {mc['memo'] if mc['memo'] else '-'}", state.SelectedMachine(mc["id"], str(mc["serial"]))))
+
+        elif state.search_type == "card":
+            layout.add_widget(Label("      ID | Access Code          | Status | User  | Memo"))
+            layout.add_widget(Divider())
+
+            for cd in state.search_results:
+                opts.append((f"{cd['id']:05d} | {cd['access_code']} | {_card_status(cd)} | {cd['user']:05d} | {cd['memo'] if cd['memo'] else '-'}", state.SelectedCard(cd["id"], cd["access_code"])))
+
         layout.add_widget(RadioButtons(opts, "", "selopt"))
         
         self.fix()
@@ -447,6 +482,14 @@ class SearchResultsView(Frame):
             state.set_arcade(a.id, a.country, a.name)
             raise NextScene("Arcade Management")
 
+        elif state.search_type == "machine":
+            state.set_machine(a.id, a.serial)
+            raise NextScene("Machine Management")
+
+        elif state.search_type == "card":
+            state.set_card(a.id, a.access_code)
+            raise NextScene("Card Management")
+
     def _cancel(self):
         state.clear_last_err()
         if state.search_type == "user":
@@ -454,6 +497,12 @@ class SearchResultsView(Frame):
         
         elif state.search_type == "arcade":
             raise NextScene("Arcade Management")
+
+        elif state.search_type == "machine":
+            raise NextScene("Machine Management")
+
+        elif state.search_type == "card":
+            raise NextScene("Card Management")
 
     def _back(self):
         self.save()
@@ -478,7 +527,7 @@ class LookupUserView(Frame):
             ("Access Code", "3"),
             ("User ID", "4"),
         ], "Search By:", "search_type"))
-        layout.add_widget(Text("Search:", "search_str"), 1)
+        layout.add_widget(Text("Blank = all:", "search_str"), 1)
 
         layout3 = Layout([100])
         self.add_layout(layout3)
@@ -493,26 +542,12 @@ class LookupUserView(Frame):
     
     def _lookup(self):
         self.save()
-        if not self.data.get("search_str"):
-            state.set_last_err("Search cannot be blank")
-            self.find_widget('status').value = state.last_err
-            self.screen.reset()
-            return
-        
-        state.clear_last_err()
-        self.find_widget('status').value = state.last_err
+        state.clear_search_results()
+        search_str = (self.data.get("search_str") or "").strip()
 
-        search_type = self.data.get("search_type")
-        if search_type == "1":
-            loop.run_until_complete(self._lookup_user_by_username(self.data.get("search_str")))
-        elif search_type == "2":
-            loop.run_until_complete(self._lookup_user_by_email(self.data.get("search_str")))
-        elif search_type == "3":
-            loop.run_until_complete(self._lookup_user_by_access_code(self.data.get("search_str")))
-        elif search_type == "4":
-            loop.run_until_complete(self._lookup_user_by_id(self.data.get("search_str")))
-        else:
-            state.set_last_err("Unknown search type")
+        err = loop.run_until_complete(self._search(self.data.get("search_type"), search_str))
+        if err:
+            state.set_last_err(err)
             self.find_widget('status').value = state.last_err
             self.screen.reset()
             return
@@ -522,35 +557,48 @@ class LookupUserView(Frame):
             self.find_widget('status').value = state.last_err
             self.screen.reset()
             return
-        
+
+        state.clear_last_err()
+        self.find_widget('status').value = state.last_err
         state.search_type = "user"
         raise NextScene("Search Results")
 
-    async def _lookup_user_by_id(self, user_id: str):
-        usr = await data.user.get_user(user_id)
+    async def _search(self, search_type: str, search_str: str) -> Optional[str]:
+        users = []
+        if not search_str:
+            # Nothing typed: list every user
+            result = await data.user.execute(aime_user.select().order_by(aime_user.c.id))
+            if result is None:
+                return "Failed to read users"
+            users = result.fetchall()
 
-        if usr is not None:
-            state.search_results = [usr]
+        elif search_type == "1":
+            users = await data.user.find_user_by_username(search_str) or []
 
-    async def _lookup_user_by_username(self, username: str):
-        usr = await data.user.find_user_by_username(username)
+        elif search_type == "2":
+            usr = await data.user.find_user_by_email(search_str)
+            if usr:
+                users = [usr]
 
-        if usr is not None:
-            state.search_results = usr
+        elif search_type == "3":
+            card = await data.card.get_card_by_access_code(search_str)
+            if card is not None:
+                usr = await data.user.get_user(card['user'])
+                if usr:
+                    users = [usr]
 
-    async def _lookup_user_by_email(self, email: str):
-        usr = await data.user.find_user_by_email(email)
+        elif search_type == "4":
+            if not _is_number(search_str):
+                return "User ID must be a number"
+            usr = await data.user.get_user(int(search_str))
+            if usr:
+                users = [usr]
 
-        if usr is not None:
-            state.search_results = usr
+        else:
+            return "Unknown search type"
 
-    async def _lookup_user_by_access_code(self, access_code: str):
-        card = await data.card.get_card_by_access_code(access_code)
-
-        if card is not None:
-            usr = await data.user.get_user(card['user'])
-            if usr is not None:
-                state.search_results = [usr]
+        state.search_results = [u._asdict() for u in users]
+        return None
 
     def _cancel(self):
         state.clear_last_err()
@@ -773,7 +821,7 @@ class LookupArcadeView(Frame):
             ("Place ID", "3"),
             ("Arcade ID", "4"),
         ], "Search By:", "search_type"))
-        layout.add_widget(Text("Search:", "search_str"), 1)
+        layout.add_widget(Text("Blank = all:", "search_str"), 1)
 
         layout3 = Layout([100])
         self.add_layout(layout3)
@@ -788,27 +836,12 @@ class LookupArcadeView(Frame):
     
     def _lookup(self):
         self.save()
-        if not self.data.get("search_str"):
-            state.set_last_err("Search cannot be blank")
-            self.find_widget('status').value = state.last_err
-            self.screen.reset()
-            return
-        
-        state.clear_last_err()
-        self.find_widget('status').value = state.last_err
+        state.clear_search_results()
+        search_str = (self.data.get("search_str") or "").strip()
 
-        search_type = self.data.get("search_type")
-        if search_type == "1":
-            loop.run_until_complete(self._lookup_arcade_by_name(self.data.get("search_str")))
-        elif search_type == "2":
-            loop.run_until_complete(self._lookup_arcade_by_serial(self.data.get("search_str")))
-        elif search_type == "3":
-            real_id = int(self.data.get("search_str"), 16)
-            loop.run_until_complete(self._lookup_arcade_by_id(real_id))
-        elif search_type == "4":
-            loop.run_until_complete(self._lookup_arcade_by_id(self.data.get("search_str")))
-        else:
-            state.set_last_err("Unknown search type")
+        err = loop.run_until_complete(self._search(self.data.get("search_type"), search_str))
+        if err:
+            state.set_last_err(err)
             self.find_widget('status').value = state.last_err
             self.screen.reset()
             return
@@ -818,43 +851,59 @@ class LookupArcadeView(Frame):
             self.find_widget('status').value = state.last_err
             self.screen.reset()
             return
-        
-        state.search_type = "user"
+
+        state.clear_last_err()
+        self.find_widget('status').value = state.last_err
+        state.search_type = "arcade"
         raise NextScene("Search Results")
 
-    async def _lookup_arcade_by_id(self, ac_id: str):
-        ac = await data.arcade.get_arcade(ac_id)
+    async def _search(self, search_type: str, search_str: str) -> Optional[str]:
+        arcades = []
+        if not search_str:
+            # Nothing typed: list every arcade
+            result = await data.arcade.execute(arcade_table.select().order_by(arcade_table.c.id))
+            if result is None:
+                return "Failed to read arcades"
+            arcades = result.fetchall()
 
-        if ac is not None:
-            res = ac._asdict()
-            num_cabs = await data.arcade.get_arcade_machines(ac_id)
-            res['mech_ct'] = len(num_cabs) if num_cabs else 0
-            state.search_results = [res]
+        elif search_type == "1":
+            arcades = await data.arcade.get_arcade_by_name(search_str) or []
 
-    async def _lookup_arcade_by_name(self, name: str):
-        ac = await data.arcade.get_arcade_by_name(name)
+        elif search_type == "2":
+            mech = await data.arcade.get_machine(search_str)
+            if mech is not None:
+                ac = await data.arcade.get_arcade(mech['arcade'])
+                if ac is not None:
+                    arcades = [ac]
 
-        if ac is not None:
-            res = []
-            for ac_res in ac:
-                t = ac_res._asdict()
-                num_cabs = await data.arcade.get_arcade_machines(t['id'])
-                t['mech_ct'] = len(num_cabs) if num_cabs else 0
-                res.append(t)
-            
-            state.search_results = res
-
-    async def _lookup_arcade_by_serial(self, serial: str):
-        mech = await data.arcade.get_machine(serial)
-
-        if mech is not None:
-            ac = await data.arcade.get_arcade(mech['arcade'])
-
+        elif search_type == "3":
+            try:
+                real_id = int(search_str, 16)
+            except ValueError:
+                return "Place ID must be hexadecimal"
+            ac = await data.arcade.get_arcade(real_id)
             if ac is not None:
-                res = ac._asdict()
-                num_cabs = await data.arcade.get_arcade_machines(mech['arcade'])
-                res['mech_ct'] = len(num_cabs) if num_cabs else 0
-                state.search_results = [res]
+                arcades = [ac]
+
+        elif search_type == "4":
+            if not _is_number(search_str):
+                return "Arcade ID must be a number"
+            ac = await data.arcade.get_arcade(int(search_str))
+            if ac is not None:
+                arcades = [ac]
+
+        else:
+            return "Unknown search type"
+
+        results = []
+        for ac in arcades:
+            res = ac._asdict()
+            machines = await data.arcade.get_arcade_machines(res['id'])
+            res['mech_ct'] = len(machines) if machines else 0
+            results.append(res)
+
+        state.search_results = results
+        return None
 
     def _cancel(self):
         state.clear_last_err()
@@ -891,7 +940,7 @@ class ManageMachineView(Frame):
         layout2 = Layout([1, 1, 1])
         self.add_layout(layout2)
         a = Text("", f"status", readonly=True, disabled=True)
-        a.value = f"Selected Machine: {state.selected_arcade}"
+        a.value = f"Selected Machine: {state.selected_machine}"
         layout2.add_widget(a)
         layout2.add_widget(Button("Back", self._back), 2)
         
@@ -993,12 +1042,11 @@ class LookupMachineView(Frame):
         layout = Layout([1, 1], fill_frame=True)
         self.add_layout(layout)
         layout.add_widget(RadioButtons([
-            ("Name", "1"),
-            ("Serial", "2"),
-            ("Arcade ID", "3"),
-            ("Machine ID", "4"),
+            ("Serial", "1"),
+            ("Arcade ID", "2"),
+            ("Machine ID", "3"),
         ], "Search By:", "search_type"))
-        layout.add_widget(Text("Search:", "search_str"), 1)
+        layout.add_widget(Text("Blank = all:", "search_str"), 1)
 
         layout3 = Layout([100])
         self.add_layout(layout3)
@@ -1013,27 +1061,12 @@ class LookupMachineView(Frame):
     
     def _lookup(self):
         self.save()
-        if not self.data.get("search_str"):
-            state.set_last_err("Search cannot be blank")
-            self.find_widget('status').value = state.last_err
-            self.screen.reset()
-            return
-        
-        state.clear_last_err()
-        self.find_widget('status').value = state.last_err
+        state.clear_search_results()
+        search_str = (self.data.get("search_str") or "").strip()
 
-        search_type = self.data.get("search_type")
-        if search_type == "1":
-            loop.run_until_complete(self._lookup_arcade_by_name(self.data.get("search_str")))
-        elif search_type == "2":
-            loop.run_until_complete(self._lookup_arcade_by_serial(self.data.get("search_str")))
-        elif search_type == "3":
-            real_id = int(self.data.get("search_str"), 16)
-            loop.run_until_complete(self._lookup_arcade_by_id(real_id))
-        elif search_type == "4":
-            loop.run_until_complete(self._lookup_arcade_by_id(self.data.get("search_str")))
-        else:
-            state.set_last_err("Unknown search type")
+        err = loop.run_until_complete(self._search(self.data.get("search_type"), search_str))
+        if err:
+            state.set_last_err(err)
             self.find_widget('status').value = state.last_err
             self.screen.reset()
             return
@@ -1043,48 +1076,359 @@ class LookupMachineView(Frame):
             self.find_widget('status').value = state.last_err
             self.screen.reset()
             return
-        
-        state.search_type = "user"
+
+        state.clear_last_err()
+        self.find_widget('status').value = state.last_err
+        state.search_type = "machine"
         raise NextScene("Search Results")
 
-    async def _lookup_arcade_by_id(self, ac_id: str):
-        ac = await data.arcade.get_arcade(ac_id)
+    async def _search(self, search_type: str, search_str: str) -> Optional[str]:
+        machines = []
+        if not search_str:
+            # Nothing typed: list every machine
+            result = await data.arcade.execute(machine_table.select().order_by(machine_table.c.id))
+            if result is None:
+                return "Failed to read machines"
+            machines = result.fetchall()
 
-        if ac is not None:
-            res = ac._asdict()
-            num_cabs = await data.arcade.get_arcade_machines(ac_id)
-            res['mech_ct'] = len(num_cabs) if num_cabs else 0
-            state.search_results = [res]
+        elif search_type == "1":
+            # Serials are stored without dashes, and a partial serial is fine
+            serial = search_str.replace("-", "")
+            result = await data.arcade.execute(machine_table.select(machine_table.c.serial.like(f"%{serial}%")).order_by(machine_table.c.id))
+            if result is None:
+                return "Failed to read machines"
+            machines = result.fetchall()
 
-    async def _lookup_arcade_by_name(self, name: str):
-        ac = await data.arcade.get_arcade_by_name(name)
+        elif search_type == "2":
+            if not _is_number(search_str):
+                return "Arcade ID must be a number"
+            machines = await data.arcade.get_arcade_machines(int(search_str)) or []
 
-        if ac is not None:
-            res = []
-            for ac_res in ac:
-                t = ac_res._asdict()
-                num_cabs = await data.arcade.get_arcade_machines(t['id'])
-                t['mech_ct'] = len(num_cabs) if num_cabs else 0
-                res.append(t)
-            
-            state.search_results = res
+        elif search_type == "3":
+            if not _is_number(search_str):
+                return "Machine ID must be a number"
+            mech = await data.arcade.get_machine(id=int(search_str))
+            if mech is not None:
+                machines = [mech]
 
-    async def _lookup_arcade_by_serial(self, serial: str):
-        mech = await data.arcade.get_machine(serial)
+        else:
+            return "Unknown search type"
 
-        if mech is not None:
-            ac = await data.arcade.get_arcade(mech['arcade'])
-
-            if ac is not None:
-                res = ac._asdict()
-                num_cabs = await data.arcade.get_arcade_machines(mech['arcade'])
-                res['mech_ct'] = len(num_cabs) if num_cabs else 0
-                state.search_results = [res]
+        state.search_results = [m._asdict() for m in machines]
+        return None
 
     def _cancel(self):
         state.clear_last_err()
         self.find_widget('status').value = state.last_err
         raise NextScene("Machine Management")
+
+class CreateCardView(Frame):
+    def __init__(self, screen: Screen):
+        super(CreateCardView, self).__init__(
+            screen,
+            screen.height * 2 // 3,
+            screen.width * 2 // 3,
+            hover_focus=True,
+            can_scroll=False,
+            title="Create Card",
+            on_load=self._redraw
+        )
+
+        layout = Layout([100], fill_frame=True)
+        self.add_layout(layout)
+        layout.add_widget(Text("User ID:", "user_id"))
+        layout.add_widget(Text("Access Code:", "access_code", max_length=20))
+        layout.add_widget(Text("Memo:", "memo", max_length=16))
+
+        layout3 = Layout([100])
+        self.add_layout(layout3)
+        layout3.add_widget(Text("", "status", readonly=True, disabled=True))
+
+        layout2 = Layout([1, 1, 1, 1])
+        self.add_layout(layout2)
+        layout2.add_widget(Button("OK", self._ok), 0)
+        layout2.add_widget(Button("Cancel", self._cancel), 3)
+
+        self.fix()
+
+    def _redraw(self):
+        # Pre-fill the user from the current selection, if there is one
+        self.find_widget("user_id").value = str(state.selected_user.id) if state.selected_user.id else ""
+        self.find_widget("access_code").value = ""
+        self.find_widget("memo").value = ""
+        self.find_widget("status").value = ""
+
+    def _ok(self):
+        self.save()
+        user_id = (self.data.get("user_id") or "").strip()
+        access_code = (self.data.get("access_code") or "").strip()
+        memo = (self.data.get("memo") or "").strip()
+
+        err = loop.run_until_complete(self._create_card_async(user_id, access_code, memo))
+        if err:
+            state.set_last_err(err)
+            self.find_widget('status').value = state.last_err
+            return
+
+        state.clear_last_err()
+        raise NextScene("Card Management")
+
+    async def _create_card_async(self, user_id: str, access_code: str, memo: str) -> Optional[str]:
+        if not _is_number(user_id):
+            return "User ID must be a number (use Lookup User to find it)"
+        if not _is_access_code(access_code):
+            return "Access code must be exactly 20 digits"
+        if len(memo) > 16:
+            return "Memo can be at most 16 characters"
+
+        usr = await data.user.get_user(int(user_id))
+        if usr is None:
+            return f"User {user_id} not found"
+
+        if await data.card.get_card_by_access_code(access_code) is not None:
+            return "That access code is already registered"
+
+        card_id = await data.card.create_card(int(user_id), access_code)
+        if card_id is None:
+            return "Failed to create card"
+
+        if memo:
+            await data.card.set_memo_by_access_code(access_code, memo)
+
+        state.set_card(card_id, access_code)
+        return None
+
+    def _cancel(self):
+        state.clear_last_err()
+        self.find_widget('status').value = state.last_err
+        raise NextScene("Card Management")
+
+class LookupCardView(Frame):
+    def __init__(self, screen):
+        super(LookupCardView, self).__init__(
+            screen,
+            screen.height * 2 // 3,
+            screen.width * 2 // 3,
+            hover_focus=True,
+            can_scroll=False,
+            title="Lookup Card"
+        )
+
+        layout = Layout([1, 1], fill_frame=True)
+        self.add_layout(layout)
+        layout.add_widget(RadioButtons([
+            ("Access Code", "1"),
+            ("Card ID", "2"),
+            ("User ID", "3"),
+        ], "Search By:", "search_type"))
+        layout.add_widget(Text("Blank = all:", "search_str"), 1)
+
+        layout3 = Layout([100])
+        self.add_layout(layout3)
+        layout3.add_widget(Text("", "status", readonly=True, disabled=True))
+
+        layout2 = Layout([1, 1, 1, 1])
+        self.add_layout(layout2)
+        layout2.add_widget(Button("Search", self._lookup), 0)
+        layout2.add_widget(Button("Cancel", self._cancel), 3)
+
+        self.fix()
+
+    def _lookup(self):
+        self.save()
+        search_str = (self.data.get("search_str") or "").strip()
+
+        state.clear_search_results()
+        err = loop.run_until_complete(self._search(self.data.get("search_type"), search_str))
+        if err:
+            state.set_last_err(err)
+            self.find_widget('status').value = state.last_err
+            self.screen.reset()
+            return
+
+        if len(state.search_results) < 1:
+            state.set_last_err("Search returned no results")
+            self.find_widget('status').value = state.last_err
+            self.screen.reset()
+            return
+
+        state.clear_last_err()
+        self.find_widget('status').value = state.last_err
+        state.search_type = "card"
+        raise NextScene("Search Results")
+
+    async def _search(self, search_type: str, search_str: str) -> Optional[str]:
+        cards = []
+        if not search_str:
+            # Nothing typed: list every card
+            result = await data.card.execute(aime_card.select().order_by(aime_card.c.id))
+            if result is None:
+                return "Failed to read cards"
+            cards = result.fetchall()
+
+        elif search_type == "1":
+            card = await data.card.get_card_by_access_code(search_str)
+            if card is not None:
+                cards = [card]
+
+        elif search_type in ("2", "3"):
+            if not _is_number(search_str):
+                return "ID must be a number"
+
+            if search_type == "2":
+                card = await data.card.get_card_by_id(int(search_str))
+                if card is not None:
+                    cards = [card]
+            else:
+                cards = await data.card.get_user_cards(int(search_str)) or []
+
+        else:
+            return "Unknown search type"
+
+        state.search_results = [c._asdict() for c in cards]
+        return None
+
+    def _cancel(self):
+        state.clear_last_err()
+        self.find_widget('status').value = state.last_err
+        raise NextScene("Card Management")
+
+class EditCardView(Frame):
+    def __init__(self, screen):
+        super(EditCardView, self).__init__(
+            screen,
+            screen.height * 2 // 3,
+            screen.width * 2 // 3,
+            hover_focus=True,
+            can_scroll=False,
+            title="Edit Card",
+            on_load=self._redraw
+        )
+
+        layout = Layout([100], fill_frame=True)
+        self.add_layout(layout)
+        layout.add_widget(Text("User ID:", "user_id"))
+        layout.add_widget(Text("Access Code:", "access_code", max_length=20))
+        layout.add_widget(Text("Memo:", "memo", max_length=16))
+        layout.add_widget(CheckBox("", "Locked:", "is_locked"))
+        layout.add_widget(CheckBox("", "Banned:", "is_banned"))
+
+        layout3 = Layout([100])
+        self.add_layout(layout3)
+        layout3.add_widget(Text("", "status", readonly=True, disabled=True))
+
+        layout2 = Layout([1, 1, 1, 1])
+        self.add_layout(layout2)
+        layout2.add_widget(Button("Save", self._ok), 0)
+        layout2.add_widget(Button("Cancel", self._cancel), 3)
+
+        self.fix()
+
+    def _redraw(self):
+        card = loop.run_until_complete(data.card.get_card_by_id(state.selected_card.id))
+        if card is None:
+            self.find_widget('status').value = "Card not found"
+            return
+
+        self.find_widget('user_id').value = str(card['user'])
+        self.find_widget('access_code').value = card['access_code']
+        self.find_widget('memo').value = card['memo'] or ""
+        self.find_widget('is_locked').value = bool(card['is_locked'])
+        self.find_widget('is_banned').value = bool(card['is_banned'])
+        self.find_widget('status').value = ""
+
+    def _ok(self):
+        self.save()
+        err = loop.run_until_complete(self._update_card_async(
+            (self.data.get("user_id") or "").strip(),
+            (self.data.get("access_code") or "").strip(),
+            (self.data.get("memo") or "").strip(),
+            bool(self.data.get("is_locked")),
+            bool(self.data.get("is_banned")),
+        ))
+        if err:
+            state.set_last_err(err)
+            self.find_widget('status').value = state.last_err
+            return
+
+        state.clear_last_err()
+        raise NextScene("Card Management")
+
+    async def _update_card_async(self, user_id: str, access_code: str, memo: str, is_locked: bool, is_banned: bool) -> Optional[str]:
+        card = await data.card.get_card_by_id(state.selected_card.id)
+        if card is None:
+            return "Card no longer exists"
+
+        if not _is_number(user_id):
+            return "User ID must be a number"
+        if not _is_access_code(access_code):
+            return "Access code must be exactly 20 digits"
+        if len(memo) > 16:
+            return "Memo can be at most 16 characters"
+
+        if access_code != card['access_code']:
+            if await data.card.get_card_by_access_code(access_code) is not None:
+                return "That access code is already registered"
+
+        if int(user_id) != card['user']:
+            if await data.user.get_user(int(user_id)) is None:
+                return f"User {user_id} not found"
+
+        sql = aime_card.update(aime_card.c.id == card['id']).values(
+            user=int(user_id),
+            access_code=access_code,
+            memo=memo if memo else None,
+            is_locked=is_locked,
+            is_banned=is_banned,
+            # keep the last login time as is (the column would otherwise update itself on every edit)
+            last_login_date=aime_card.c.last_login_date,
+        )
+        if await data.card.execute(sql) is None:
+            return "Failed to update card"
+
+        state.set_card(card['id'], access_code)
+        return None
+
+    def _cancel(self):
+        state.clear_last_err()
+        self.find_widget('status').value = state.last_err
+        raise NextScene("Card Management")
+
+class DeleteCardView(Frame):
+    def __init__(self, screen):
+        super(DeleteCardView, self).__init__(
+            screen,
+            screen.height * 2 // 3,
+            screen.width * 2 // 3,
+            hover_focus=True,
+            can_scroll=False,
+            title="Delete Card",
+            on_load=self._redraw
+        )
+
+        layout = Layout([100], fill_frame=True)
+        self.add_layout(layout)
+        layout.add_widget(Label("Are you sure you want to delete this card? This cannot be undone."))
+        layout.add_widget(Divider())
+        layout.add_widget(Text("Card:", "card_info", readonly=True, disabled=True))
+
+        layout2 = Layout([1, 1, 1, 1])
+        self.add_layout(layout2)
+        layout2.add_widget(Button("Delete", self._ok), 0)
+        layout2.add_widget(Button("Cancel", self._cancel), 3)
+
+        self.fix()
+
+    def _redraw(self):
+        self.find_widget('card_info').value = str(state.selected_card)
+
+    def _ok(self):
+        loop.run_until_complete(data.card.delete_card(state.selected_card.id))
+        state.clear_card()
+        raise NextScene("Card Management")
+
+    def _cancel(self):
+        raise NextScene("Card Management")
 
 def demo(screen:Screen, scene: Scene):
     scenes = [
@@ -1101,6 +1445,10 @@ def demo(screen:Screen, scene: Scene):
         Scene([ManageMachineView(screen)], -1, name="Machine Management"),
         Scene([LookupMachineView(screen)], -1, name="Lookup Machine"),
         Scene([CreateMachineView(screen)], -1, name="Create Machine"),
+        Scene([CreateCardView(screen)], -1, name="Create Card"),
+        Scene([LookupCardView(screen)], -1, name="Lookup Card"),
+        Scene([EditCardView(screen)], -1, name="Edit Card"),
+        Scene([DeleteCardView(screen)], -1, name="Delete Card"),
     ]
 
     screen.play(scenes, stop_on_resize=False, start_scene=scene, allow_int=True)
