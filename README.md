@@ -67,10 +67,9 @@ py -3.11 -m venv venv
 venv\Scripts\activate.bat
 pip install -r requirements.txt
 python -m pip install starlette==0.52.1
-python dbutils.py create
 ```
 
-### 3. Create the database
+### 3. Create the database and configure ARTEMiS
 
 Open the MariaDB client, log in as root, and run the following, replacing `<password>` with a password you choose:
 
@@ -80,9 +79,16 @@ CREATE DATABASE aime;
 GRANT Alter,Create,Delete,Drop,Index,Insert,References,Select,Update ON aime.* TO 'aime'@'localhost';
 ```
 
-Make sure the same password is set in ARTEMiS's `config/core.yaml`, then import the song data (from the `artemis` folder, with the venv active):
+Then configure ARTEMiS. If `artemis\config` doesn't exist yet, copy the `artemis\example_config` folder to `artemis\config`, and edit `config\core.yaml`:
+
+* `database` → `password`: the password you chose above.
+* `aimedb` → `key`: **required.** The server won't start without it, and aimedb requests fail if it's wrong. ARTEMiS doesn't generate this key for you.
+* `server` → `hostname`: your PC's LAN IP (`set_ip.ps1` in step 4 can write this for you).
+
+Finally, create the tables and import the song data (from the `artemis` folder, with the venv active):
 
 ```bat
+python dbutils.py create
 python read.py --game SDCA --version 2 --binfolder titles/cxb/data
 ```
 
