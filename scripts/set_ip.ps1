@@ -1,15 +1,16 @@
 # set_ip.ps1 - point artemis + segatools at this PC's IP address.
-# Keep this file in the game folder (next to segatools.ini and the artemis folder).
-# Usage:  powershell -ExecutionPolicy Bypass -File set_ip.ps1                 (auto-detects this PC's LAN IP, asks to confirm)
-#         powershell -ExecutionPolicy Bypass -File set_ip.ps1 192.168.1.50    (use a specific IP)
-#         powershell -ExecutionPolicy Bypass -File set_ip.ps1 -DryRun         (show what would change, write nothing)
+# Keep this file in the scripts folder inside the game folder (for example C:\cxbs\scripts).
+# It updates segatools.ini and artemis\config\core.yaml in the game folder, one folder up.
+# Usage:  powershell -ExecutionPolicy Bypass -File scripts\set_ip.ps1                 (auto-detects this PC's LAN IP, asks to confirm)
+#         powershell -ExecutionPolicy Bypass -File scripts\set_ip.ps1 192.168.1.50    (use a specific IP)
+#         powershell -ExecutionPolicy Bypass -File scripts\set_ip.ps1 -DryRun         (show what would change, write nothing)
 param(
     [string]$NewIP,
     [switch]$DryRun
 )
 
 $ErrorActionPreference = 'Stop'
-$root = $PSScriptRoot
+$root = Split-Path -Parent $PSScriptRoot   # the game folder (this script lives in <game folder>\scripts)
 $coreYaml = Join-Path $root 'artemis\config\core.yaml'
 $segaIni  = Join-Path $root 'segatools.ini'
 

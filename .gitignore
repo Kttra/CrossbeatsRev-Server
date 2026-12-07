@@ -221,3 +221,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Database backups (contain user data)
+aime_backup*.sql
+*.bak_ip

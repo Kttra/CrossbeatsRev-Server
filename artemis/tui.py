@@ -2,6 +2,8 @@
 from typing import Optional, List
 import asyncio
 import argparse
+import json
+import ipaddress
 from os import path, mkdir, W_OK, access
 import yaml
 import bcrypt
@@ -16,9 +18,11 @@ from core.data.schema.user import aime_user
 from core.data.schema.arcade import arcade as arcade_table, machine as machine_table
 from core.config import CoreConfig
 from core.const import AllnetCountryCode
+from titles.cxb.database import CxbData
+from titles.cxb.schema.static import music as music_table
 
 try:
-    from asciimatics.widgets import Frame, Layout, Text, Button, RadioButtons, CheckBox, Divider, Label
+    from asciimatics.widgets import Frame, Layout, Text, Button, RadioButtons, CheckBox, Divider, Label, ListBox, Widget
     from asciimatics.scene import Scene
     from asciimatics.screen import Screen
     from asciimatics.exceptions import ResizeScreenError, NextScene, StopApplication
@@ -94,7 +98,6 @@ class State:
         self.selected_user = self.SelectedUser(id, username)
 
     def clear_user(self) -> None:
-        print(self.selected_user)
         self.selected_user = self.SelectedUser()
 
     def set_card(self, id: int, access_code: Optional[str]) -> None:
@@ -143,8 +146,65 @@ def _is_access_code(code: str) -> bool:
 def _is_number(value: str) -> bool:
     return value.isascii() and value.isdigit()
 
-data: Data = None
+def _country_options(allow_unset: bool = False):
+    opts = [(inflection.titleize(x.name), x.value) for x in AllnetCountryCode]
+    if allow_unset:
+        return [("Not Set", "")] + opts
+    return opts
+
+def _to_int(value) -> int:
+    try:
+        return int(float(value))
+    except (TypeError, ValueError):
+        return 0
+
+def _as_list(value) -> list:
+    if isinstance(value, list):
+        return value
+    if value is None:
+        return []
+    return [value]
+
+def _score_json(raw) -> dict:
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except ValueError:
+            return {}
+    return raw if isinstance(raw, dict) else {}
+
+data: CxbData = None
 loop: asyncio.AbstractEventLoop = asyncio.new_event_loop()
+
+async def _check_serial(serial: str, machine_id: Optional[int] = None) -> Optional[str]:
+    """Returns an error message if the (dash-less, upper case) serial can't be used."""
+    if not data.arcade.validate_keychip_format(serial):
+        return "Invalid serial. Example: A69E01A1234 (dashes are optional)"
+
+    other = await data.arcade.get_machine(serial)
+    if other is not None and other['id'] != machine_id:
+        return "That serial is already used by another machine"
+    return None
+
+def _check_game(game: str) -> Optional[str]:
+    if game and len(game) != 4:
+        return "Game code must be 4 characters (for example SDCA)"
+    return None
+
+async def _load_song_info() -> dict:
+    """Song catalog from the imported music data, keyed by song code (mcode)."""
+    songs = {}
+    result = await data.static.execute(music_table.select().order_by(music_table.c.version, music_table.c.songId, music_table.c.chartId))
+    if result is None:
+        return songs
+
+    for row in result.fetchall():
+        r = row._asdict()
+        s = songs.setdefault(str(r['songId']), {'title': r['title'], 'artist': r['artist'], 'category': r['category'], 'levels': {}})
+        if r['title']:
+            s['title'] = r['title']
+        s['levels'][r['chartId']] = r['level']
+    return songs
 
 class MainView(Frame):
     def __init__(self, screen: Screen):
@@ -163,6 +223,7 @@ class MainView(Frame):
         layout.add_widget(Button("Card Management", self._card_mgmt))
         layout.add_widget(Button("Arcade Management", self._arcade_mgmt))
         layout.add_widget(Button("Machine Management", self._machine_mgmt))
+        layout.add_widget(Button("Song List", self._songs))
         layout.add_widget(Button("Quit", self._quit))
         
         self.fix()
@@ -182,6 +243,10 @@ class MainView(Frame):
     def _machine_mgmt(self):
         self.save()
         raise NextScene("Machine Management")
+
+    def _songs(self):
+        self.save()
+        raise NextScene("Song List")
     
     @staticmethod
     def _quit():
@@ -211,6 +276,7 @@ class ManageUserView(Frame):
         self.add_layout(layout)
         layout.add_widget(Button("Edit User", self._edit_user, disabled=state.selected_user.id == 0 or state.selected_user.id is None))
         layout.add_widget(Button("Delete User", self._del_user, disabled=state.selected_user.id == 0 or state.selected_user.id is None))
+        layout.add_widget(Button("View Scores", self._scores, disabled=state.selected_user.id == 0 or state.selected_user.id is None))
         layout.add_widget((Divider()))
         
         usr_cards = []
@@ -269,6 +335,10 @@ class ManageUserView(Frame):
     def _del_user(self):
         self.save()
         raise NextScene("Delete User")
+
+    def _scores(self):
+        self.save()
+        raise NextScene("Player Scores")
 
     def _back(self):
         self.save()
@@ -658,10 +728,11 @@ class EditUserView(Frame):
         state.clear_last_err()
         self.find_widget('status').value = state.last_err
 
+        # Leave the password alone unless a new one was typed
         pw = self.data.get("passwd")
-        hash = bcrypt.hashpw(pw.encode(), bcrypt.gensalt())
+        hashed = bcrypt.hashpw(pw.encode(), bcrypt.gensalt()).decode() if pw else None
 
-        is_good = loop.run_until_complete(self._update_user_async(self.data.get("username"), hash.decode(), self.data.get("email"), self.data.get('role')))
+        is_good = loop.run_until_complete(self._update_user_async(self.data.get("username"), hashed, self.data.get("email"), self.data.get('role')))
         
         self.find_widget('status').value = "User Updated" if is_good else "User update failed"
 
@@ -687,6 +758,139 @@ class EditUserView(Frame):
         state.clear_last_err()
         self.find_widget('status').value = state.last_err
         raise NextScene("User Management")
+
+class DeleteUserView(Frame):
+    def __init__(self, screen):
+        super(DeleteUserView, self).__init__(
+            screen,
+            screen.height * 2 // 3,
+            screen.width * 2 // 3,
+            hover_focus=True,
+            can_scroll=False,
+            title="Delete User",
+            on_load=self._redraw
+        )
+
+        layout = Layout([100], fill_frame=True)
+        self.add_layout(layout)
+        layout.add_widget(Label("Are you sure you want to delete this user? This cannot be undone."))
+        layout.add_widget(Label("Their cards, profile and scores are deleted as well."))
+        layout.add_widget(Divider())
+        layout.add_widget(Text("User:", "user_info", readonly=True, disabled=True))
+
+        layout2 = Layout([1, 1, 1, 1])
+        self.add_layout(layout2)
+        layout2.add_widget(Button("Delete", self._ok), 0)
+        layout2.add_widget(Button("Cancel", self._cancel), 3)
+
+        self.fix()
+
+    def _redraw(self):
+        self.find_widget('user_info').value = str(state.selected_user)
+
+    def _ok(self):
+        loop.run_until_complete(data.user.delete_user(state.selected_user.id))
+        state.clear_user()
+        state.clear_card()
+        raise NextScene("User Management")
+
+    def _cancel(self):
+        raise NextScene("User Management")
+
+class PlayerScoresView(Frame):
+    def __init__(self, screen):
+        super(PlayerScoresView, self).__init__(
+            screen,
+            screen.height * 3 // 4,
+            screen.width * 5 // 6,
+            hover_focus=True,
+            can_scroll=False,
+            title="Player Scores",
+            on_load=self._redraw
+        )
+
+        layout2 = Layout([1, 1, 1, 1])
+        self.add_layout(layout2)
+        layout2.add_widget(Button("Back", self._back), 3)
+
+    def _redraw(self):
+        self._layouts = [self._layouts[0]]
+        layout = Layout([100], fill_frame=True)
+        self.add_layout(layout)
+
+        rows = loop.run_until_complete(self._load_rows())
+        layout.add_widget(Label(f"Best scores for {state.selected_user} ({len(rows)} songs)"))
+        layout.add_widget(Label("Song                         | Plays |      Best | Score per chart (chart number: score)"))
+        layout.add_widget(Divider())
+        layout.add_widget(ListBox(Widget.FILL_FRAME, [(r, i) for i, r in enumerate(rows)] if rows else [("No scores recorded for this user", 0)], name="rows", add_scroll_bar=True))
+
+        self.fix()
+
+    async def _load_rows(self) -> List[str]:
+        if not state.selected_user.id:
+            return []
+
+        songs = await _load_song_info()
+        scores = await data.score.get_best_scores(state.selected_user.id) or []
+
+        rows = []
+        for sc in scores:
+            d = _score_json(sc['data'])
+            mcode = str(d.get('mcode') or sc['song_mcode'] or '?')
+            info = songs.get(mcode)
+            title = info['title'] if info and info['title'] else mcode
+
+            highs = [_to_int(v) for v in _as_list(d.get('highScore'))]
+            best = max(highs) if highs else 0
+            plays = _to_int(d.get('playCount'))
+            per_chart = " ".join(f"{i}:{s}" for i, s in enumerate(highs) if s)
+            rows.append((str(title), plays, best, per_chart))
+
+        rows.sort(key=lambda r: r[0].lower())
+        return [f"{t:<28.28} | {p:>5} | {b:>9} | {c}" for t, p, b, c in rows]
+
+    def _back(self):
+        raise NextScene("User Management")
+
+class SongListView(Frame):
+    def __init__(self, screen):
+        super(SongListView, self).__init__(
+            screen,
+            screen.height * 3 // 4,
+            screen.width * 5 // 6,
+            hover_focus=True,
+            can_scroll=False,
+            title="Song List",
+            on_load=self._redraw
+        )
+
+        layout2 = Layout([1, 1, 1, 1])
+        self.add_layout(layout2)
+        layout2.add_widget(Button("Back", self._back), 3)
+
+    def _redraw(self):
+        self._layouts = [self._layouts[0]]
+        layout = Layout([100], fill_frame=True)
+        self.add_layout(layout)
+
+        rows = loop.run_until_complete(self._load_rows())
+        layout.add_widget(Label(f"Imported songs ({len(rows)})"))
+        layout.add_widget(Label("Code     | Title                          | Artist               | Chart levels"))
+        layout.add_widget(Divider())
+        layout.add_widget(ListBox(Widget.FILL_FRAME, [(r, i) for i, r in enumerate(rows)] if rows else [("No songs imported yet, see the README (python read.py ...)", 0)], name="rows", add_scroll_bar=True))
+
+        self.fix()
+
+    async def _load_rows(self) -> List[str]:
+        songs = await _load_song_info()
+        rows = []
+        for mcode, s in sorted(songs.items(), key=lambda kv: str(kv[1]['title'] or kv[0]).lower()):
+            levels = "/".join(f"{lvl:g}" if lvl is not None else "-" for _, lvl in sorted(s['levels'].items()))
+            rows.append(f"{mcode:<8.8} | {str(s['title'] or '-'):<30.30} | {str(s['artist'] or '-'):<20.20} | {levels}")
+        return rows
+
+    def _back(self):
+        raise NextScene("Main")
 
 class ManageArcadeView(Frame):
     def __init__(self, screen: Screen):
@@ -761,9 +965,7 @@ class CreateArcadeView(Frame):
         layout.add_widget(Text("Timezone:", "timezone"))
         layout.add_widget(Text("VPN IP:", "ip"))
         layout.add_widget(CheckBox("", "Add Machine:", "is_add_machine", ))
-        layout.add_widget(RadioButtons([
-            (inflection.titleize(x.name), x.value) for x in AllnetCountryCode
-        ], "Country:", "country"))
+        layout.add_widget(RadioButtons(_country_options(), "Country:", "country"))
 
         layout3 = Layout([100])
         self.add_layout(layout3)
@@ -778,21 +980,27 @@ class CreateArcadeView(Frame):
 
     def _ok(self):
         self.save()
+        if not self.data.get("name"):
+            state.set_last_err("Name cannot be blank")
+            self.find_widget('status').value = state.last_err
+            self.screen.reset()
+            return
+
         state.clear_last_err()
         self.find_widget('status').value = state.last_err
 
         loop.run_until_complete(self._create_arcade_async(self.data.get("name"), self.data.get("nickname"), self.data.get("country"), self.data.get('timezone'), self.data.get('ip')))
 
-        raise NextScene("Create Machine" if self.data.get("is_add_machine") else "Arcade Management") 
+        raise NextScene("Create Machine" if self.data.get("is_add_machine") else "Arcade Management")
 
     async def _create_arcade_async(self, name: str, nickname: Optional[str], country: str, timezone: Optional[str], ip: Optional[str]):
         arcade_id = await data.arcade.create_arcade(name, nickname if nickname != "" else None, country)
 
-        if timezone:
-            data.arcade.set_arcade_timezone(arcade_id, timezone)
+        if arcade_id and timezone:
+            await data.arcade.set_arcade_timezone(arcade_id, timezone)
         
-        if ip:
-            data.arcade.set_arcade_vpn_ip(arcade_id, ip)
+        if arcade_id and ip:
+            await data.arcade.set_arcade_vpn_ip(arcade_id, ip)
 
         if arcade_id:
             state.set_arcade(arcade_id, country, name)
@@ -910,6 +1118,136 @@ class LookupArcadeView(Frame):
         self.find_widget('status').value = state.last_err
         raise NextScene("Arcade Management")
 
+class EditArcadeView(Frame):
+    def __init__(self, screen):
+        super(EditArcadeView, self).__init__(
+            screen,
+            screen.height - 10,
+            screen.width * 2 // 3,
+            hover_focus=True,
+            can_scroll=False,
+            title="Edit Arcade",
+            on_load=self._redraw
+        )
+
+        layout = Layout([100], fill_frame=True)
+        self.add_layout(layout)
+        layout.add_widget(Text("Name:", "name"))
+        layout.add_widget(Text("Nickname:", "nickname"))
+        layout.add_widget(Text("Timezone:", "timezone"))
+        layout.add_widget(Text("VPN IP:", "ip"))
+        layout.add_widget(RadioButtons(_country_options(), "Country:", "country"))
+
+        layout3 = Layout([100])
+        self.add_layout(layout3)
+        layout3.add_widget(Text("", "status", readonly=True, disabled=True))
+
+        layout2 = Layout([1, 1, 1, 1])
+        self.add_layout(layout2)
+        layout2.add_widget(Button("Save", self._ok), 0)
+        layout2.add_widget(Button("Cancel", self._cancel), 3)
+
+        self.fix()
+
+    def _redraw(self):
+        ac = loop.run_until_complete(data.arcade.get_arcade(state.selected_arcade.id))
+        if ac is None:
+            self.find_widget('status').value = "Arcade not found"
+            return
+
+        self.find_widget('name').value = ac['name'] or ""
+        self.find_widget('nickname').value = ac['nickname'] or ""
+        self.find_widget('timezone').value = ac['timezone'] or ""
+        self.find_widget('ip').value = ac['ip'] or ""
+        self.find_widget('country').value = ac['country']
+        self.find_widget('status').value = ""
+
+    def _ok(self):
+        self.save()
+        err = loop.run_until_complete(self._update_arcade_async(
+            (self.data.get("name") or "").strip(),
+            (self.data.get("nickname") or "").strip(),
+            (self.data.get("timezone") or "").strip(),
+            (self.data.get("ip") or "").strip(),
+            self.data.get("country"),
+        ))
+        if err:
+            state.set_last_err(err)
+            self.find_widget('status').value = state.last_err
+            return
+
+        state.clear_last_err()
+        raise NextScene("Arcade Management")
+
+    async def _update_arcade_async(self, name: str, nickname: str, timezone: str, ip: str, country: str) -> Optional[str]:
+        if not name:
+            return "Name cannot be blank"
+
+        if ip:
+            try:
+                ipaddress.ip_address(ip)
+            except ValueError:
+                return "VPN IP is not a valid IP address"
+
+        sql = arcade_table.update(arcade_table.c.id == state.selected_arcade.id).values(
+            name=name,
+            nickname=nickname if nickname else name,
+            country=country,
+            timezone=timezone if timezone else None,
+            ip=ip if ip else None,
+        )
+        if await data.arcade.execute(sql) is None:
+            return "Failed to update arcade"
+
+        state.set_arcade(state.selected_arcade.id, country, name)
+        return None
+
+    def _cancel(self):
+        state.clear_last_err()
+        self.find_widget('status').value = state.last_err
+        raise NextScene("Arcade Management")
+
+class DeleteArcadeView(Frame):
+    def __init__(self, screen):
+        super(DeleteArcadeView, self).__init__(
+            screen,
+            screen.height * 2 // 3,
+            screen.width * 2 // 3,
+            hover_focus=True,
+            can_scroll=False,
+            title="Delete Arcade",
+            on_load=self._redraw
+        )
+
+        layout = Layout([100], fill_frame=True)
+        self.add_layout(layout)
+        layout.add_widget(Label("Are you sure you want to delete this arcade? This cannot be undone."))
+        layout.add_widget(Label("All of its machines are deleted as well."))
+        layout.add_widget(Divider())
+        layout.add_widget(Text("Arcade:", "arcade_info", readonly=True, disabled=True))
+        layout.add_widget(Text("Machines:", "machine_count", readonly=True, disabled=True))
+
+        layout2 = Layout([1, 1, 1, 1])
+        self.add_layout(layout2)
+        layout2.add_widget(Button("Delete", self._ok), 0)
+        layout2.add_widget(Button("Cancel", self._cancel), 3)
+
+        self.fix()
+
+    def _redraw(self):
+        machines = loop.run_until_complete(data.arcade.get_arcade_machines(state.selected_arcade.id))
+        self.find_widget('arcade_info').value = str(state.selected_arcade)
+        self.find_widget('machine_count').value = str(len(machines) if machines else 0)
+
+    def _ok(self):
+        loop.run_until_complete(data.arcade.execute(arcade_table.delete().where(arcade_table.c.id == state.selected_arcade.id)))
+        state.clear_arcade()
+        state.clear_machine()
+        raise NextScene("Arcade Management")
+
+    def _cancel(self):
+        raise NextScene("Arcade Management")
+
 class ManageMachineView(Frame):
     def __init__(self, screen: Screen):
         super(ManageMachineView, self).__init__(
@@ -978,18 +1316,17 @@ class CreateMachineView(Frame):
             screen.width * 2 // 3,
             hover_focus=True,
             can_scroll=False,
-            title="Create Machine"
+            title="Create Machine",
+            on_load=self._redraw
         )
 
         layout = Layout([100], fill_frame=True)
         self.add_layout(layout)
-        layout.add_widget(Text("Arcade:", "arcade_id"))
+        layout.add_widget(Text("Arcade ID:", "arcade_id"))
         layout.add_widget(Text("Serial:", "serial"))
-        layout.add_widget(Text("Game:", "game_id"))
+        layout.add_widget(Text("Game:", "game_id", max_length=4))
         layout.add_widget(CheckBox("", "Real Cabinet:", "is_cab", ))
-        layout.add_widget(RadioButtons([("Not Set", None)] + [
-            (inflection.titleize(x.name), x.value) for x in AllnetCountryCode
-        ], "Country Override:", "country"))
+        layout.add_widget(RadioButtons(_country_options(allow_unset=True), "Country Override:", "country"))
 
         layout3 = Layout([100])
         self.add_layout(layout3)
@@ -1003,25 +1340,53 @@ class CreateMachineView(Frame):
         self.fix()
     
     def _redraw(self):
-        self.find_widget("arcade_id").value = state.selected_arcade.id
+        # Pre-fill the arcade from the current selection, if there is one
+        self.find_widget("arcade_id").value = str(state.selected_arcade.id) if state.selected_arcade.id else ""
+        self.find_widget("serial").value = ""
+        self.find_widget("game_id").value = ""
+        self.find_widget("is_cab").value = False
+        self.find_widget("country").value = ""
+        self.find_widget("status").value = ""
 
     def _ok(self):
         self.save()
+        err = loop.run_until_complete(self._create_machine_async(
+            (self.data.get("arcade_id") or "").strip(),
+            (self.data.get("serial") or "").strip().replace("-", "").upper(),
+            (self.data.get("game_id") or "").strip().upper(),
+            bool(self.data.get("is_cab")),
+            self.data.get("country"),
+        ))
+        if err:
+            state.set_last_err(err)
+            self.find_widget('status').value = state.last_err
+            return
+
         state.clear_last_err()
-        self.find_widget('status').value = state.last_err
+        raise NextScene("Machine Management")
 
-        loop.run_until_complete(self._create_arcade_async(self.data.get("name"), self.data.get("nickname"), self.data.get("country"), self.data.get('timezone'), self.data.get('ip')))
+    async def _create_machine_async(self, arcade_id: str, serial: str, game: str, is_cab: bool, country: Optional[str]) -> Optional[str]:
+        if not _is_number(arcade_id):
+            return "Arcade ID must be a number (use Lookup Arcade to find it)"
+        if await data.arcade.get_arcade(int(arcade_id)) is None:
+            return f"Arcade {arcade_id} not found"
 
-        raise NextScene("Arcade Management") 
+        err = await _check_serial(serial)
+        if err:
+            return err
+        err = _check_game(game)
+        if err:
+            return err
 
-    async def _create_arcade_async(self, arcade_id: int, serial: str, game: Optional[str], is_cab: bool, country: Optional[str]):
-        machine_id = await data.arcade.create_machine(arcade_id, serial, None, game, is_cab)
+        machine_id = await data.arcade.create_machine(int(arcade_id), serial, None, game if game else None, is_cab)
+        if machine_id is None:
+            return "Failed to create machine"
 
         if country:
-            data.arcade.set_machine_country(machine_id, country)
+            await data.arcade.set_machine_country(machine_id, country)
 
-        if machine_id:
-            state.set_machine(machine_id, serial)
+        state.set_machine(machine_id, serial)
+        return None
 
     def _cancel(self):
         state.clear_last_err()
@@ -1120,6 +1485,203 @@ class LookupMachineView(Frame):
     def _cancel(self):
         state.clear_last_err()
         self.find_widget('status').value = state.last_err
+        raise NextScene("Machine Management")
+
+class EditMachineView(Frame):
+    def __init__(self, screen):
+        super(EditMachineView, self).__init__(
+            screen,
+            screen.height - 10,
+            screen.width * 2 // 3,
+            hover_focus=True,
+            can_scroll=False,
+            title="Edit Machine",
+            on_load=self._redraw
+        )
+
+        layout = Layout([100], fill_frame=True)
+        self.add_layout(layout)
+        layout.add_widget(Text("Serial:", "serial"))
+        layout.add_widget(Text("Board ID:", "board", max_length=15))
+        layout.add_widget(Text("Game:", "game_id", max_length=4))
+        layout.add_widget(Text("Memo:", "memo", max_length=255))
+        layout.add_widget(Text("Timezone:", "timezone"))
+        layout.add_widget(CheckBox("", "Real Cabinet:", "is_cab"))
+        layout.add_widget(RadioButtons(_country_options(allow_unset=True), "Country Override:", "country"))
+
+        layout3 = Layout([100])
+        self.add_layout(layout3)
+        layout3.add_widget(Text("", "status", readonly=True, disabled=True))
+
+        layout2 = Layout([1, 1, 1, 1])
+        self.add_layout(layout2)
+        layout2.add_widget(Button("Save", self._ok), 0)
+        layout2.add_widget(Button("Cancel", self._cancel), 3)
+
+        self.fix()
+
+    def _redraw(self):
+        mc = loop.run_until_complete(data.arcade.get_machine(id=state.selected_machine.id))
+        if mc is None:
+            self.find_widget('status').value = "Machine not found"
+            return
+
+        self.find_widget('serial').value = mc['serial'] or ""
+        self.find_widget('board').value = mc['board'] or ""
+        self.find_widget('game_id').value = mc['game'] or ""
+        self.find_widget('memo').value = mc['memo'] or ""
+        self.find_widget('timezone').value = mc['timezone'] or ""
+        self.find_widget('is_cab').value = bool(mc['is_cab'])
+        self.find_widget('country').value = mc['country'] or ""
+        self.find_widget('status').value = ""
+
+    def _ok(self):
+        self.save()
+        err = loop.run_until_complete(self._update_machine_async(
+            (self.data.get("serial") or "").strip().replace("-", "").upper(),
+            (self.data.get("board") or "").strip(),
+            (self.data.get("game_id") or "").strip().upper(),
+            (self.data.get("memo") or "").strip(),
+            (self.data.get("timezone") or "").strip(),
+            bool(self.data.get("is_cab")),
+            self.data.get("country"),
+        ))
+        if err:
+            state.set_last_err(err)
+            self.find_widget('status').value = state.last_err
+            return
+
+        state.clear_last_err()
+        raise NextScene("Machine Management")
+
+    async def _update_machine_async(self, serial: str, board: str, game: str, memo: str, timezone: str, is_cab: bool, country: Optional[str]) -> Optional[str]:
+        err = await _check_serial(serial, state.selected_machine.id)
+        if err:
+            return err
+        err = _check_game(game)
+        if err:
+            return err
+        if len(board) > 15:
+            return "Board ID can be at most 15 characters"
+
+        sql = machine_table.update(machine_table.c.id == state.selected_machine.id).values(
+            serial=serial,
+            board=board if board else None,
+            game=game if game else None,
+            memo=memo if memo else None,
+            timezone=timezone if timezone else None,
+            is_cab=is_cab,
+            country=country if country else None,
+        )
+        if await data.arcade.execute(sql) is None:
+            return "Failed to update machine"
+
+        state.set_machine(state.selected_machine.id, serial)
+        return None
+
+    def _cancel(self):
+        state.clear_last_err()
+        self.find_widget('status').value = state.last_err
+        raise NextScene("Machine Management")
+
+class ReassignMachineView(Frame):
+    def __init__(self, screen):
+        super(ReassignMachineView, self).__init__(
+            screen,
+            screen.height * 2 // 3,
+            screen.width * 2 // 3,
+            hover_focus=True,
+            can_scroll=False,
+            title="Reassign Machine",
+            on_load=self._redraw
+        )
+
+        layout = Layout([100], fill_frame=True)
+        self.add_layout(layout)
+        layout.add_widget(Text("Machine:", "machine_info", readonly=True, disabled=True))
+        layout.add_widget(Text("Current arcade:", "current_arcade", readonly=True, disabled=True))
+        layout.add_widget(Divider())
+        layout.add_widget(Label("Tip: select an arcade with Lookup Arcade first to pre-fill its ID."))
+        layout.add_widget(Text("New arcade ID:", "arcade_id"))
+
+        layout3 = Layout([100])
+        self.add_layout(layout3)
+        layout3.add_widget(Text("", "status", readonly=True, disabled=True))
+
+        layout2 = Layout([1, 1, 1, 1])
+        self.add_layout(layout2)
+        layout2.add_widget(Button("Reassign", self._ok), 0)
+        layout2.add_widget(Button("Cancel", self._cancel), 3)
+
+        self.fix()
+
+    def _redraw(self):
+        mc = loop.run_until_complete(data.arcade.get_machine(id=state.selected_machine.id))
+        self.find_widget('machine_info').value = str(state.selected_machine)
+        self.find_widget('current_arcade').value = str(mc['arcade']) if mc is not None else "unknown"
+        self.find_widget('arcade_id').value = str(state.selected_arcade.id) if state.selected_arcade.id else ""
+        self.find_widget('status').value = ""
+
+    def _ok(self):
+        self.save()
+        err = loop.run_until_complete(self._reassign_async((self.data.get("arcade_id") or "").strip()))
+        if err:
+            state.set_last_err(err)
+            self.find_widget('status').value = state.last_err
+            return
+
+        state.clear_last_err()
+        raise NextScene("Machine Management")
+
+    async def _reassign_async(self, arcade_id: str) -> Optional[str]:
+        if not _is_number(arcade_id):
+            return "Arcade ID must be a number (use Lookup Arcade to find it)"
+        if await data.arcade.get_arcade(int(arcade_id)) is None:
+            return f"Arcade {arcade_id} not found"
+
+        if not await data.arcade.set_machine_arcade(state.selected_machine.id, int(arcade_id)):
+            return "Failed to reassign machine"
+        return None
+
+    def _cancel(self):
+        state.clear_last_err()
+        self.find_widget('status').value = state.last_err
+        raise NextScene("Machine Management")
+
+class DeleteMachineView(Frame):
+    def __init__(self, screen):
+        super(DeleteMachineView, self).__init__(
+            screen,
+            screen.height * 2 // 3,
+            screen.width * 2 // 3,
+            hover_focus=True,
+            can_scroll=False,
+            title="Delete Machine",
+            on_load=self._redraw
+        )
+
+        layout = Layout([100], fill_frame=True)
+        self.add_layout(layout)
+        layout.add_widget(Label("Are you sure you want to delete this machine? This cannot be undone."))
+        layout.add_widget(Divider())
+        layout.add_widget(Text("Machine:", "machine_info", readonly=True, disabled=True))
+
+        layout2 = Layout([1, 1, 1, 1])
+        self.add_layout(layout2)
+        layout2.add_widget(Button("Delete", self._ok), 0)
+        layout2.add_widget(Button("Cancel", self._cancel), 3)
+
+        self.fix()
+
+    def _redraw(self):
+        self.find_widget('machine_info').value = str(state.selected_machine)
+
+    def _ok(self):
+        loop.run_until_complete(data.arcade.execute(machine_table.delete().where(machine_table.c.id == state.selected_machine.id)))
+        state.clear_machine()
+        raise NextScene("Machine Management")
+
+    def _cancel(self):
         raise NextScene("Machine Management")
 
 class CreateCardView(Frame):
@@ -1439,12 +2001,20 @@ def demo(screen:Screen, scene: Scene):
         Scene([SearchResultsView(screen)], -1, name="Search Results"),
         Scene([ManageCardView(screen)], -1, name="Card Management"),
         Scene([EditUserView(screen)], -1, name="Edit User"),
+        Scene([DeleteUserView(screen)], -1, name="Delete User"),
+        Scene([PlayerScoresView(screen)], -1, name="Player Scores"),
+        Scene([SongListView(screen)], -1, name="Song List"),
         Scene([ManageArcadeView(screen)], -1, name="Arcade Management"),
         Scene([CreateArcadeView(screen)], -1, name="Create Arcade"),
         Scene([LookupArcadeView(screen)], -1, name="Lookup Arcade"),
+        Scene([EditArcadeView(screen)], -1, name="Edit Arcade"),
+        Scene([DeleteArcadeView(screen)], -1, name="Delete Arcade"),
         Scene([ManageMachineView(screen)], -1, name="Machine Management"),
         Scene([LookupMachineView(screen)], -1, name="Lookup Machine"),
         Scene([CreateMachineView(screen)], -1, name="Create Machine"),
+        Scene([EditMachineView(screen)], -1, name="Edit Machine"),
+        Scene([ReassignMachineView(screen)], -1, name="Reassign Machine"),
+        Scene([DeleteMachineView(screen)], -1, name="Delete Machine"),
         Scene([CreateCardView(screen)], -1, name="Create Card"),
         Scene([LookupCardView(screen)], -1, name="Lookup Card"),
         Scene([EditCardView(screen)], -1, name="Edit Card"),
@@ -1477,7 +2047,7 @@ if __name__ == "__main__":
         )
         exit(1)
 
-    data = Data(cfg)
+    data = CxbData(cfg)
 
     while True:
         try:
