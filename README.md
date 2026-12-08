@@ -203,13 +203,15 @@ On the main computer, use either the script or the command. Both do the same thi
 powershell -ExecutionPolicy Bypass -File scripts\db_backup.ps1
 ```
 
-It asks for the MariaDB root password and writes `aime_backup_<date>_<time>.sql` into the `scripts` folder. Add `-File name.sql` to choose a different file name.
+It asks for the MariaDB root password and writes `aime_backup_<date>_<time>.sql` into the `scripts` folder. Add `-File name.sql` to choose a different file name. If it says it can't find MariaDB, add `-MariaDbBin "C:\path\to\MariaDB\bin"` (the folder that contains `mariadb-dump.exe`). The restore script takes the same option.
 
 **Command** (in Command Prompt):
 
 ```bat
 mariadb-dump -h 127.0.0.1 -u root -p --single-transaction --routines --triggers --events --default-character-set=utf8mb4 --databases aime --result-file=aime_backup.sql
 ```
+
+On some installs the programs are named `mysqldump` and `mysql` instead of `mariadb-dump` and `mariadb`. Use whichever exists in MariaDB's `bin` folder (for example `C:\Program Files\MariaDB 13.0\bin`). The scripts try both names.
 
 Keep backups private, since they contain user data.
 

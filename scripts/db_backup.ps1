@@ -1,36 +1,66 @@
 # db_backup.ps1 - back up the ARTEMiS "aime" database (MariaDB) to a .sql file.
 #
 # Usage:
-#   powershell -ExecutionPolicy Bypass -File db_backup.ps1
-#   powershell -ExecutionPolicy Bypass -File db_backup.ps1 -File mybackup.sql
+#   powershell -ExecutionPolicy Bypass -File scripts\db_backup.ps1
+#   powershell -ExecutionPolicy Bypass -File scripts\db_backup.ps1 -File mybackup.sql
+#   powershell -ExecutionPolicy Bypass -File scripts\db_backup.ps1 -MariaDbBin "C:\Program Files\MariaDB 13.0\bin"
 #
 # Writes aime_backup_<date>_<time>.sql next to this script, or to -File.
 # You will be asked for the MariaDB password of -User (default: root).
+# If the dump tool is not found automatically, point -MariaDbBin at MariaDB's "bin" folder.
 param(
     [string]$File,
     [string]$User = 'root',
-    [string]$DbHost = '127.0.0.1'
+    [string]$DbHost = '127.0.0.1',
+    [string]$MariaDbBin
 )
 
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $database = 'aime'
 
-# Find a MariaDB client tool: on PATH first, then the default install folders.
-function Find-Tool([string]$name) {
-    $cmd = Get-Command $name -ErrorAction SilentlyContinue
-    if ($cmd) { return $cmd.Source }
+# Find a MariaDB client tool. Each tool can have more than one name (newer installs use
+# mariadb-dump / mariadb, older or some Windows installs only have mysqldump / mysql).
+# Looks in -MariaDbBin, then PATH, then the installed MariaDB service, then Program Files.
+function Find-Tool([string[]]$names) {
+    $bins = @()
 
-    foreach ($base in @($env:ProgramFiles, ${env:ProgramFiles(x86)})) {
-        if (-not $base) { continue }
-        $hit = Get-ChildItem -Path (Join-Path $base 'MariaDB*\bin') -Filter "$name.exe" -ErrorAction SilentlyContinue |
-            Sort-Object FullName -Descending | Select-Object -First 1
-        if ($hit) { return $hit.FullName }
+    if ($MariaDbBin) {
+        $bins += $MariaDbBin
     }
-    throw "Could not find $name. Add MariaDB's bin folder to PATH, or install MariaDB."
+    else {
+        foreach ($n in $names) {
+            $cmd = Get-Command $n -ErrorAction SilentlyContinue
+            if ($cmd) { return $cmd.Source }
+        }
+
+        # the folder of the MariaDB / MySQL Windows service
+        try {
+            $svc = Get-CimInstance Win32_Service -ErrorAction Stop |
+                Where-Object { $_.Name -like 'MariaDB*' -or $_.Name -like 'MySQL*' } | Select-Object -First 1
+            if ($svc -and $svc.PathName -match '^"?([^"]+)\\[^\\"]+\.exe') { $bins += $Matches[1] }
+        } catch {}
+
+        # default install folders, e.g. C:\Program Files\MariaDB 13.0\bin
+        foreach ($base in @($env:ProgramFiles, ${env:ProgramFiles(x86)})) {
+            if (-not $base) { continue }
+            Get-ChildItem -Path $base -Directory -Filter 'MariaDB*' -ErrorAction SilentlyContinue |
+                ForEach-Object { $bins += (Join-Path $_.FullName 'bin') }
+        }
+    }
+
+    foreach ($b in $bins) {
+        foreach ($n in $names) {
+            $p = Join-Path $b "$n.exe"
+            if (Test-Path $p) { return $p }
+        }
+    }
+
+    $tried = $names -join ' or '
+    throw "Could not find $tried. Add MariaDB's bin folder to PATH, or run again with -MariaDbBin `"C:\path\to\MariaDB\bin`"."
 }
 
-$dump = Find-Tool 'mariadb-dump'
+$dump = Find-Tool @('mariadb-dump', 'mysqldump')
 
 if (-not $File) { $File = Join-Path $root ("aime_backup_{0}.sql" -f (Get-Date -Format 'yyyyMMdd_HHmmss')) }
 elseif (-not [System.IO.Path]::IsPathRooted($File)) { $File = Join-Path $root $File }
@@ -38,10 +68,11 @@ elseif (-not [System.IO.Path]::IsPathRooted($File)) { $File = Join-Path $root $F
 if (Test-Path $File) { throw "$File already exists. Pick another name or delete it first." }
 
 Write-Host "Backing up '$database' to $File"
+Write-Host "Using $dump"
 & $dump -h $DbHost -u $User -p --single-transaction --routines --triggers --events `
     --default-character-set=utf8mb4 --databases $database --result-file="$File"
 if ($LASTEXITCODE -ne 0) {
     if (Test-Path $File) { Remove-Item $File -Force }
-    throw "mariadb-dump failed (exit code $LASTEXITCODE)."
+    throw "The dump failed (exit code $LASTEXITCODE)."
 }
 Write-Host "Done: $File"
