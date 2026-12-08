@@ -5,8 +5,11 @@
 #   powershell -ExecutionPolicy Bypass -File scripts\db_restore.ps1 -File mybackup.sql
 #   powershell -ExecutionPolicy Bypass -File scripts\db_restore.ps1 -MariaDbBin "C:\Program Files\MariaDB 13.0\bin"
 #
-# Restores -File, or the newest aime_backup*.sql next to this script.
-# This OVERWRITES the tables in the "aime" database, so it asks first.
+# Restores -File (a relative name is looked up in the backups folder), or the newest aime_backup*.sql in the
+# "backups" folder in the game folder (next to "scripts").
+# This OVERWRITES the tables in the "aime" database, so it asks first. Before restoring, it saves the current
+# data to aime_backup_<date>_<time>_before_restore.sql in the backups folder (skipped when the database does not
+# exist yet, or with -SkipSafetyBackup). If that safety backup fails, nothing is restored.
 # The "aime" database user must already exist (see the README).
 # You will be asked for the MariaDB password of -User (default: root).
 # If the client is not found automatically, point -MariaDbBin at MariaDB's "bin" folder.
@@ -14,11 +17,12 @@ param(
     [string]$File,
     [string]$User = 'root',
     [string]$DbHost = '127.0.0.1',
-    [string]$MariaDbBin
+    [string]$MariaDbBin,
+    [switch]$SkipSafetyBackup
 )
 
 $ErrorActionPreference = 'Stop'
-$root = $PSScriptRoot
+$backupDir = Join-Path (Split-Path $PSScriptRoot -Parent) 'backups'
 $database = 'aime'
 
 # Find a MariaDB client tool. Each tool can have more than one name (newer installs use
@@ -65,12 +69,12 @@ function Find-Tool([string[]]$names) {
 $client = Find-Tool @('mariadb', 'mysql')
 
 if (-not $File) {
-    $latest = Get-ChildItem -Path $root -Filter 'aime_backup*.sql' -ErrorAction SilentlyContinue |
+    $latest = Get-ChildItem -Path $backupDir -Filter 'aime_backup*.sql' -ErrorAction SilentlyContinue |
         Sort-Object LastWriteTime -Descending | Select-Object -First 1
-    if (-not $latest) { throw "No aime_backup*.sql found in $root. Use -File to choose one." }
+    if (-not $latest) { throw "No aime_backup*.sql found in $backupDir. Use -File to choose one." }
     $File = $latest.FullName
 }
-elseif (-not [System.IO.Path]::IsPathRooted($File)) { $File = Join-Path $root $File }
+elseif (-not [System.IO.Path]::IsPathRooted($File)) { $File = Join-Path $backupDir $File }
 
 if (-not (Test-Path $File)) { throw "Backup file not found: $File" }
 
@@ -80,7 +84,37 @@ Write-Host "Using $client"
 $answer = Read-Host "Type YES to continue"
 if ($answer -ne 'YES') { Write-Host 'Cancelled.'; return }
 
-$proc = Start-Process -FilePath $client -ArgumentList @('-h', $DbHost, '-u', $User, '-p', '--default-character-set=utf8mb4') `
-    -RedirectStandardInput $File -NoNewWindow -Wait -PassThru
-if ($proc.ExitCode -ne 0) { throw "The restore failed (exit code $($proc.ExitCode))." }
+# Ask for the password once and hand it to the MariaDB tools through the environment
+# (otherwise each tool would ask for it again).
+$secure = Read-Host "Password for MariaDB user '$User'" -AsSecureString
+$bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+try {
+    $env:MYSQL_PWD = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
+
+    if (-not $SkipSafetyBackup) {
+        $exists = & $client -h $DbHost -u $User -N -B -e "SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = '$database'"
+        if ($LASTEXITCODE -ne 0) { throw "Could not check the current database (exit code $LASTEXITCODE). Nothing was restored." }
+
+        if ("$exists".Trim() -eq '1') {   # a brand new install has nothing to save yet
+            $dump = Find-Tool @('mariadb-dump', 'mysqldump')
+            $safety = Join-Path $backupDir ("aime_backup_{0}_before_restore.sql" -f (Get-Date -Format 'yyyyMMdd_HHmmss'))
+            New-Item -ItemType Directory -Force -Path $backupDir | Out-Null
+            Write-Host "Saving the current data first to $safety"
+            & $dump -h $DbHost -u $User --single-transaction --routines --triggers --events `
+                --default-character-set=utf8mb4 --databases $database --result-file="$safety"
+            if ($LASTEXITCODE -ne 0) {
+                if (Test-Path $safety) { Remove-Item $safety -Force }
+                throw "The safety backup failed (exit code $LASTEXITCODE). Nothing was restored. Use -SkipSafetyBackup to restore anyway."
+            }
+        }
+    }
+
+    $proc = Start-Process -FilePath $client -ArgumentList @('-h', $DbHost, '-u', $User, '--default-character-set=utf8mb4') `
+        -RedirectStandardInput $File -NoNewWindow -Wait -PassThru
+    if ($proc.ExitCode -ne 0) { throw "The restore failed (exit code $($proc.ExitCode))." }
+}
+finally {
+    [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+    Remove-Item Env:\MYSQL_PWD -ErrorAction SilentlyContinue
+}
 Write-Host 'Restore complete.'

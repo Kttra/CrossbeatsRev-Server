@@ -1,9 +1,14 @@
 #!/usr/bin/env 
-from typing import Optional, List
+from typing import Optional, List, Tuple
 import asyncio
 import argparse
 import json
 import ipaddress
+import os
+import glob
+import shutil
+import subprocess
+from datetime import datetime
 from os import path, mkdir, W_OK, access
 import yaml
 import bcrypt
@@ -22,7 +27,7 @@ from titles.cxb.database import CxbData
 from titles.cxb.schema.static import music as music_table
 
 try:
-    from asciimatics.widgets import Frame, Layout, Text, Button, RadioButtons, CheckBox, Divider, Label, ListBox, Widget
+    from asciimatics.widgets import Frame, Layout, Text, TextBox, Button, RadioButtons, CheckBox, Divider, Label, ListBox, Widget
     from asciimatics.scene import Scene
     from asciimatics.event import KeyboardEvent
     from asciimatics.screen import Screen
@@ -175,6 +180,7 @@ def _score_json(raw) -> dict:
     return raw if isinstance(raw, dict) else {}
 
 data: CxbData = None
+cfg: CoreConfig = None
 loop: asyncio.AbstractEventLoop = asyncio.new_event_loop()
 
 async def _check_serial(serial: str, machine_id: Optional[int] = None) -> Optional[str]:
@@ -207,6 +213,195 @@ async def _load_song_info() -> dict:
         s['levels'][r['chartId']] = r['level']
     return songs
 
+# ---- database backup / restore (same idea as scripts\db_backup.ps1 and scripts\db_restore.ps1) ----------
+
+def _backup_dir() -> str:
+    """Where backups are written and looked for: the "backups" folder in the game folder (next to artemis and
+    scripts). scripts\\db_backup.ps1 and db_restore.ps1 use the same folder, so backups are interchangeable."""
+    here = path.dirname(path.abspath(__file__))
+    return path.join(path.dirname(here), "backups")
+
+def _list_backups() -> List[str]:
+    """All aime_backup*.sql files in the backup folder, newest first."""
+    files = glob.glob(path.join(_backup_dir(), "aime_backup*.sql"))
+    files.sort(key=path.getmtime, reverse=True)
+    return files
+
+def _backup_label(file: str) -> str:
+    st = os.stat(file)
+    return f"{path.basename(file)}  |  {max(1, st.st_size // 1024)} KB  |  {datetime.fromtimestamp(st.st_mtime):%Y-%m-%d %H:%M}"
+
+def _find_db_tool(names: List[str], bin_dir: str = "") -> Optional[str]:
+    """Finds a MariaDB client tool. Newer installs have mariadb-dump / mariadb, older ones mysqldump / mysql.
+    Looks in bin_dir when given, otherwise on PATH and then in the default MariaDB / MySQL install folders."""
+    bin_dir = bin_dir.strip().strip('"')
+    if bin_dir:
+        folders = [bin_dir]
+    else:
+        for n in names:
+            found = shutil.which(n)
+            if found:
+                return found
+
+        folders = []
+        for base in (os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)")):
+            if not base:
+                continue
+            for pattern in ("MariaDB*", "MySQL*"):
+                folders += sorted(glob.glob(path.join(base, pattern, "bin")), reverse=True)
+
+    for folder in folders:
+        for n in names:
+            for ext in (".exe", ""):
+                candidate = path.join(folder, n + ext)
+                if path.isfile(candidate):
+                    return candidate
+    return None
+
+def _last_line(text: Optional[str]) -> str:
+    lines = [l.strip() for l in (text or "").splitlines() if l.strip()]
+    return lines[-1] if lines else ""
+
+def _run_db_tool(cmd: List[str], password: str, stdin=None) -> Tuple[Optional[str], str]:
+    """Runs a MariaDB client tool. Returns (error message or None when it worked, what the tool printed).
+    The password is handed over through the environment, so it never shows up on a command line."""
+    env = os.environ.copy()
+    if password:
+        env["MYSQL_PWD"] = password
+
+    try:
+        res = subprocess.run(
+            cmd, env=env,
+            stdin=stdin if stdin is not None else subprocess.DEVNULL,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, encoding="utf-8", errors="replace",
+            timeout=3600,
+        )
+    except subprocess.TimeoutExpired:
+        return f"{path.basename(cmd[0])} timed out", ""
+    except OSError as e:
+        return f"Could not run {path.basename(cmd[0])}: {e}", ""
+
+    if res.returncode != 0:
+        detail = _last_line(res.stderr)
+        return f"{path.basename(cmd[0])} failed (exit code {res.returncode})" + (f": {detail}" if detail else ""), ""
+    return None, res.stdout or ""
+
+def _check_db_login(db: dict) -> Optional[str]:
+    if not db['user']:
+        return "User cannot be blank (a MariaDB account that may back up / restore, e.g. root)"
+    if not db['host']:
+        return "Host cannot be blank"
+    if not _is_number(db['port']):
+        return "Port must be a number"
+    return None
+
+def _conn_args(db: dict) -> List[str]:
+    return ["-h", db['host'], "-P", db['port'], "-u", db['user']]
+
+def _backup_database(file_name: str, db: dict) -> Tuple[Optional[str], str]:
+    """Dumps the database to a .sql file. Returns (error message or None, full path of the file)."""
+    file_name = (file_name or "").strip()
+    if not file_name:
+        file_name = datetime.now().strftime("aime_backup_%Y%m%d_%H%M%S.sql")
+    file = file_name if path.isabs(file_name) else path.join(_backup_dir(), file_name)
+
+    err = _check_db_login(db)
+    if err:
+        return err, file
+
+    dump = _find_db_tool(["mariadb-dump", "mysqldump"], db['bindir'])
+    if dump is None:
+        return "Could not find mariadb-dump or mysqldump. Add MariaDB's bin folder to PATH, or type it in the bin folder box.", file
+    if path.exists(file):
+        return f"{file} already exists. Pick another name or delete it first.", file
+
+    try:
+        os.makedirs(path.dirname(file), exist_ok=True)
+    except OSError as e:
+        return f"Could not create the folder for {file}: {e}", file
+    cmd = [dump] + _conn_args(db) + [
+        "--single-transaction", "--routines", "--triggers", "--events",
+        "--default-character-set=utf8mb4", "--databases", str(cfg.database.name), f"--result-file={file}",
+    ]
+    err, _ = _run_db_tool(cmd, db['password'])
+    if err:
+        if path.exists(file):
+            os.remove(file)
+        return err, file
+    return None, file
+
+def _database_exists(client: str, db: dict) -> Tuple[Optional[str], bool]:
+    """Returns (error message or None, whether the database exists)."""
+    name = str(cfg.database.name).replace("'", "''")
+    query = f"SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = '{name}'"
+    err, out = _run_db_tool([client] + _conn_args(db) + ["-N", "-B", "-e", query], db['password'])
+    if err:
+        return err, False
+    return None, out.strip() == "1"
+
+def _restore_database(file: str, db: dict, safety_backup: bool = True) -> Tuple[Optional[str], Optional[str]]:
+    """Loads a .sql backup into MariaDB. This overwrites the tables of the database, so with safety_backup the
+    current data is saved first (aime_backup_<date>_<time>_before_restore.sql). If that backup fails, nothing is
+    restored. Returns (error message or None, path of the safety backup or None)."""
+    err = _check_db_login(db)
+    if err:
+        return err, None
+
+    client = _find_db_tool(["mariadb", "mysql"], db['bindir'])
+    if client is None:
+        return "Could not find mariadb or mysql. Add MariaDB's bin folder to PATH, or type it in the bin folder box.", None
+
+    safety_file = None
+    if safety_backup:
+        err, exists = _database_exists(client, db)
+        if err:
+            return f"Could not check the current database, nothing was restored: {err}", None
+        if exists:  # a brand new install has nothing to save yet
+            stamp = datetime.now().strftime("aime_backup_%Y%m%d_%H%M%S_before_restore.sql")
+            err, safety_file = _backup_database(stamp, db)
+            if err:
+                return f"Safety backup failed, nothing was restored: {err}", None
+
+    cmd = [client] + _conn_args(db) + ["--default-character-set=utf8mb4"]
+    try:
+        with open(file, "rb") as f:
+            err, _ = _run_db_tool(cmd, db['password'], stdin=f)
+    except OSError as e:
+        return f"Could not read {file}: {e}", safety_file
+    return err, safety_file
+
+def _add_db_fields(frame: Frame) -> None:
+    """The MariaDB login fields shared by the backup and restore screens."""
+    creds = Layout([1, 1])
+    frame.add_layout(creds)
+    creds.add_widget(Text("User:", "user"), 0)
+    creds.add_widget(Text("Password:", "passwd", hide_char="*"), 0)
+    creds.add_widget(Text("Host:", "host"), 1)
+    creds.add_widget(Text("Port:", "port"), 1)
+
+    extra = Layout([100])
+    frame.add_layout(extra)
+    extra.add_widget(Text("Bin folder:", "bindir"))
+    extra.add_widget(Label("Bin folder is only needed if the MariaDB tools are not found automatically."))
+
+def _reset_db_fields(frame: Frame) -> None:
+    frame.find_widget('user').value = "root"
+    frame.find_widget('passwd').value = ""
+    frame.find_widget('host').value = str(cfg.database.host) if cfg else "127.0.0.1"
+    frame.find_widget('port').value = str(cfg.database.port) if cfg else "3306"
+    frame.find_widget('bindir').value = ""
+    frame.find_widget('status').value = ""
+
+def _read_db_fields(form: dict) -> dict:
+    return {
+        'user': (form.get("user") or "").strip(),
+        'password': form.get("passwd") or "",
+        'host': (form.get("host") or "").strip(),
+        'port': (form.get("port") or "").strip(),
+        'bindir': (form.get("bindir") or "").strip(),
+    }
+
 class MainView(Frame):
     def __init__(self, screen: Screen):
         super(MainView, self).__init__(
@@ -225,6 +420,8 @@ class MainView(Frame):
         layout.add_widget(Button("Arcade Management", self._arcade_mgmt))
         layout.add_widget(Button("Machine Management", self._machine_mgmt))
         layout.add_widget(Button("Song List", self._songs))
+        layout.add_widget(Button("Backup Database", self._backup))
+        layout.add_widget(Button("Restore Database", self._restore))
         layout.add_widget(Button("Quit", self._quit))
         
         self.fix()
@@ -248,6 +445,14 @@ class MainView(Frame):
     def _songs(self):
         self.save()
         raise NextScene("Song List")
+
+    def _backup(self):
+        self.save()
+        raise NextScene("Backup Database")
+
+    def _restore(self):
+        self.save()
+        raise NextScene("Restore Database")
     
     @staticmethod
     def _quit():
@@ -2005,6 +2210,148 @@ class DeleteCardView(Frame):
     def _cancel(self):
         raise NextScene("Card Management")
 
+class BackupView(Frame):
+    def __init__(self, screen):
+        super(BackupView, self).__init__(
+            screen,
+            screen.height * 3 // 4,
+            screen.width * 3 // 4,
+            hover_focus=True,
+            can_scroll=False,
+            title="Backup Database",
+            on_load=self._redraw
+        )
+
+        layout = Layout([100], fill_frame=True)
+        self.add_layout(layout)
+        layout.add_widget(Label("Saves the database to a .sql file in this folder:"))
+        layout.add_widget(Label(_backup_dir()))
+        layout.add_widget(Divider())
+        layout.add_widget(Text("File name:", "file"))
+        layout.add_widget(Label("Blank = aime_backup_<date>_<time>.sql"))
+        layout.add_widget(Divider())
+
+        _add_db_fields(self)
+
+        layout3 = Layout([100])
+        self.add_layout(layout3)
+        layout3.add_widget(TextBox(4, name="status", as_string=True, line_wrap=True, readonly=True))
+
+        layout2 = Layout([1, 1, 1, 1])
+        self.add_layout(layout2)
+        layout2.add_widget(Button("Backup", self._ok), 0)
+        layout2.add_widget(Button("Back", self._back), 3)
+
+        self.fix()
+
+    def _redraw(self):
+        _reset_db_fields(self)
+        self.find_widget('file').value = ""
+
+    def _ok(self):
+        self.save()
+        err, file = _backup_database(self.data.get("file"), _read_db_fields(self.data))
+        if err:
+            self.find_widget('status').value = err
+            return
+
+        self.find_widget('status').value = f"Backup complete ({max(1, path.getsize(file) // 1024)} KB):\n{file}"
+
+    def _back(self):
+        raise NextScene("Main")
+
+class RestoreView(Frame):
+    def __init__(self, screen):
+        super(RestoreView, self).__init__(
+            screen,
+            screen.height - 4,
+            screen.width * 3 // 4,
+            hover_focus=True,
+            can_scroll=False,
+            title="Restore Database",
+            on_load=self._redraw
+        )
+
+        layout = Layout([100], fill_frame=True)
+        self.add_layout(layout)
+        layout.add_widget(Label("This OVERWRITES the tables in the database with the backup you pick."))
+        layout.add_widget(Label("Backups (newest first):"))
+        layout.add_widget(ListBox(Widget.FILL_FRAME, [("", "")], name="selfile", add_scroll_bar=True))
+
+        layout4 = Layout([100])
+        self.add_layout(layout4)
+        layout4.add_widget(Text("Other file:", "file"))
+        layout4.add_widget(Label("Other file = full path, or a file name in the backup folder. Blank = the backup picked above."))
+        layout4.add_widget(Divider())
+
+        _add_db_fields(self)
+
+        layout5 = Layout([100])
+        self.add_layout(layout5)
+        layout5.add_widget(CheckBox("save the current data first (recommended)", "Safety backup:", "safety"))
+        layout5.add_widget(Text("Type YES:", "confirm"))
+        layout5.add_widget(TextBox(4, name="status", as_string=True, line_wrap=True, readonly=True))
+
+        layout2 = Layout([1, 1, 1, 1])
+        self.add_layout(layout2)
+        layout2.add_widget(Button("Restore", self._ok), 0)
+        layout2.add_widget(Button("Back", self._back), 3)
+
+        self.fix()
+
+    def _redraw(self):
+        _reset_db_fields(self)
+        self.find_widget('file').value = ""
+        self.find_widget('confirm').value = ""
+        self.find_widget('safety').value = True
+
+        backups = _list_backups()
+        box = self.find_widget('selfile')
+        if backups:
+            box.options = [(_backup_label(p), p) for p in backups]
+            box.value = backups[0]
+        else:
+            box.options = [(f"No aime_backup*.sql files found in {_backup_dir()}", "")]
+            box.value = ""
+
+    def _ok(self):
+        self.save()
+        status = self.find_widget('status')
+
+        other = (self.data.get("file") or "").strip()
+        if other:
+            file = other if path.isabs(other) else path.join(_backup_dir(), other)
+        else:
+            file = self.data.get("selfile") or ""
+
+        if not file:
+            status.value = "Pick a backup from the list, or type a file name"
+            return
+        if not path.isfile(file):
+            status.value = f"Backup file not found: {file}"
+            return
+        if (self.data.get("confirm") or "").strip().upper() != "YES":
+            status.value = "Nothing restored. Type YES in the box above to confirm."
+            return
+
+        err, safety = _restore_database(file, _read_db_fields(self.data), bool(self.data.get("safety")))
+        saved = f"\nCurrent data was saved first to: {safety}" if safety else ""
+        if err:
+            status.value = err + saved
+            return
+
+        # Whatever was selected before may not exist in the restored data
+        state.clear_user()
+        state.clear_card()
+        state.clear_arcade()
+        state.clear_machine()
+
+        self.find_widget('confirm').value = ""
+        status.value = f"Restore complete:\n{file}{saved}"
+
+    def _back(self):
+        raise NextScene("Main")
+
 def demo(screen:Screen, scene: Scene):
     scenes = [
         Scene([MainView(screen)], -1, name="Main"),
@@ -2017,6 +2364,8 @@ def demo(screen:Screen, scene: Scene):
         Scene([DeleteUserView(screen)], -1, name="Delete User"),
         Scene([PlayerScoresView(screen)], -1, name="Player Scores"),
         Scene([SongListView(screen)], -1, name="Song List"),
+        Scene([BackupView(screen)], -1, name="Backup Database"),
+        Scene([RestoreView(screen)], -1, name="Restore Database"),
         Scene([ManageArcadeView(screen)], -1, name="Arcade Management"),
         Scene([CreateArcadeView(screen)], -1, name="Create Arcade"),
         Scene([LookupArcadeView(screen)], -1, name="Lookup Arcade"),

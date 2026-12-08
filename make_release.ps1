@@ -1,15 +1,20 @@
-# make_release.ps1 - bundle everything into a release zip that users can extract into their game folder.
+# make_release.ps1 - bundle everything into release zips that users can extract into their game folder.
 #
 # Before running this, build segatools once (cd segatools; .\docker-build.bat). This script
 # takes inject.exe, cxbhook.dll and the DEVICE files from segatools\build\zip\cxb.
 #
 # Usage:
 #   powershell -ExecutionPolicy Bypass -File make_release.ps1
-#   powershell -ExecutionPolicy Bypass -File make_release.ps1 -Version 1.0     (writes release-1.0.zip)
+#   powershell -ExecutionPolicy Bypass -File make_release.ps1 -Version 1.0     (writes release-1.0.zip and release_update-1.0.zip)
 #
-# Output: release\release.zip (or release\release-<Version>.zip)
+# Output (two zips):
+#   release\release.zip          full package, for new installs (or release-<Version>.zip)
+#   release\release_update.zip   same contents minus artemis\config\core.yaml and segatools.ini,
+#                                so people who already have working configs can copy it over their
+#                                install without their configs being overwritten
+#                                (or release_update-<Version>.zip)
 #
-# What goes into the zip (the layout of the game folder):
+# What goes into the full zip (the layout of the game folder):
 #   artemis\            the server, with a default config\ made from example_config
 #   scripts\            set_ip.bat/.ps1, db_backup.ps1, db_restore.ps1
 #   DEVICE\             ca.crt, billing.pub
@@ -31,7 +36,12 @@ if (-not $OutDir) { $OutDir = Join-Path $repo 'release' }
 
 $zipName = if ($Version) { "release-$Version.zip" } else { 'release.zip' }
 $zipPath = Join-Path $OutDir $zipName
+$updateZipName = if ($Version) { "release_update-$Version.zip" } else { 'release_update.zip' }
+$updateZipPath = Join-Path $OutDir $updateZipName
 $staging = Join-Path $OutDir 'staging'
+
+# files left out of the update zip (paths relative to the zip root) so existing configs are never overwritten
+$configFiles = @('artemis\config\core.yaml', 'segatools.ini')
 
 $artemis = Join-Path $repo 'artemis'
 $scripts = Join-Path $repo 'scripts'
@@ -121,7 +131,7 @@ if ($unwanted) {
     throw "These files should not be in a release:`n$list"
 }
 
-# ---- zip it ------------------------------------------------------------------------
+# ---- zip it (full release) -----------------------------------------------------------
 Write-Host "Creating $zipPath ..."
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
@@ -131,9 +141,25 @@ $fileCount = (Get-ChildItem $staging -Recurse -File).Count
 $sizeMb = [math]::Round((Get-Item $zipPath).Length / 1MB, 1)
 $topLevel = (Get-ChildItem $staging | Sort-Object { -not $_.PSIsContainer }, Name | ForEach-Object { if ($_.PSIsContainer) { "$($_.Name)\" } else { $_.Name } })
 
+# ---- zip it (update release: same, but without the config files) ---------------------
+# Remove the config files from staging, then zip what is left.
+foreach ($rel in $configFiles) {
+    $p = Join-Path $staging $rel
+    if (-not (Test-Path $p)) { throw "Expected $rel in staging but it was not found." }
+    Remove-Item $p -Force
+}
+
+Write-Host "Creating $updateZipPath ..."
+if (Test-Path $updateZipPath) { Remove-Item $updateZipPath -Force }
+[System.IO.Compression.ZipFile]::CreateFromDirectory($staging, $updateZipPath, [System.IO.Compression.CompressionLevel]::Optimal, $false)
+
+$updateFileCount = (Get-ChildItem $staging -Recurse -File).Count
+$updateSizeMb = [math]::Round((Get-Item $updateZipPath).Length / 1MB, 1)
+
 if (-not $KeepStaging) { Remove-Item $staging -Recurse -Force }
 
 Write-Host ''
 Write-Host "Done: $zipPath ($fileCount files, $sizeMb MB)"
-Write-Host 'Top level of the zip:'
+Write-Host "      $updateZipPath ($updateFileCount files, $updateSizeMb MB, no $($configFiles -join ', '))"
+Write-Host 'Top level of the full zip:'
 $topLevel | ForEach-Object { Write-Host "  $_" }

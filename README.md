@@ -42,6 +42,8 @@ Download `release.zip` from the releases page and **extract it into your game fo
 
 The zip contains the ARTEMiS server (with a default `config`), `crossbeats_sunrise.bat`, the helper `scripts`, `segatools.ini`, the `DEVICE` folder, `inject.exe`, `cxbhook.dll`, the patched game exe `Rev_v11_patched.exe`, and `CommIo.dll` (with the original saved as `CommIo.dll.orig`). See [Game folder reference](#game-folder-reference) for what each file is. It does not include the game itself, Python or MariaDB. If you already have a `segatools.ini` or `CommIo.dll` you want to keep, back them up first because the zip replaces them.
 
+**Updating an existing install:** download `release_update.zip` instead and extract it over your game folder (choose to overwrite when asked). It has the same contents as `release.zip` except for `artemis\config\core.yaml` and `segatools.ini`, so your database password, aimedb key, IP address and key bindings are not touched. Everything else is replaced, including `CommIo.dll`. If a new version adds settings to those two files, compare your copies with the ones in `release.zip`.
+
 For more background on ARTEMiS itself, see the [ARTEMiS Windows install guide](artemis/docs/INSTALL_WINDOWS.md).
 
 ### 1. Install prerequisites
@@ -103,7 +105,6 @@ If the game can't connect, allow inbound TCP 80, 8443 and 22345 in Windows Firew
 To run the server on its own, from the `artemis` folder:
 
 ```bat
-venv\Scripts\activate
 python index.py
 ```
 
@@ -195,7 +196,7 @@ DELETE FROM cxb_static_music WHERE version = 3;
 
 ### Backup
 
-On the main computer, use either the script or the command. Both do the same thing.
+On the main computer, use the script, the command or the [TUI](#artemis-tui). All three do the same thing.
 
 **Script:** run [`scripts/db_backup.ps1`](scripts/db_backup.ps1) from the game folder:
 
@@ -203,7 +204,7 @@ On the main computer, use either the script or the command. Both do the same thi
 powershell -ExecutionPolicy Bypass -File scripts\db_backup.ps1
 ```
 
-It asks for the MariaDB root password and writes `aime_backup_<date>_<time>.sql` into the `scripts` folder. Add `-File name.sql` to choose a different file name. If it says it can't find MariaDB, add `-MariaDbBin "C:\path\to\MariaDB\bin"` (the folder that contains `mariadb-dump.exe`). The restore script takes the same option.
+It asks for the MariaDB root password and writes `aime_backup_<date>_<time>.sql` into the `backups` folder in the game folder (created if needed). Add `-File name.sql` to choose a different file name. If it says it can't find MariaDB, add `-MariaDbBin "C:\path\to\MariaDB\bin"` (the folder that contains `mariadb-dump.exe`). The restore script takes the same option.
 
 **Command** (in Command Prompt):
 
@@ -211,7 +212,9 @@ It asks for the MariaDB root password and writes `aime_backup_<date>_<time>.sql`
 mariadb-dump -h 127.0.0.1 -u root -p --single-transaction --routines --triggers --events --default-character-set=utf8mb4 --databases aime --result-file=aime_backup.sql
 ```
 
-On some installs the programs are named `mysqldump` and `mysql` instead of `mariadb-dump` and `mariadb`. Use whichever exists in MariaDB's `bin` folder (for example `C:\Program Files\MariaDB 13.0\bin`). The scripts try both names.
+**TUI:** run `python tui.py` from the `artemis` folder and choose **Backup Database** (see [ARTEMiS TUI](#artemis-tui)). It writes the same `aime_backup_<date>_<time>.sql` file into the `backups` folder.
+
+On some installs the programs are named `mysqldump` and `mysql` instead of `mariadb-dump` and `mariadb`. Use whichever exists in MariaDB's `bin` folder (for example `C:\Program Files\MariaDB 13.0\bin`). The scripts and the TUI try both names.
 
 Keep backups private, since they contain user data.
 
@@ -234,21 +237,64 @@ CREATE USER 'aime'@'localhost' IDENTIFIED BY '<password>';
 GRANT Alter,Create,Delete,Drop,Index,Insert,References,Select,Update ON aime.* TO 'aime'@'localhost';
 ```
 
-Then restore the backup, using either the script or the command. Both do the same thing.
+Then restore the backup, using the script, the command or the [TUI](#artemis-tui). All three do the same thing.
 
-**Script:** put the `.sql` file in the `scripts` folder and run [`scripts/db_restore.ps1`](scripts/db_restore.ps1) from the game folder:
+**Script:** put the `.sql` file in the `backups` folder (in the game folder, next to `scripts`) and run [`scripts/db_restore.ps1`](scripts/db_restore.ps1) from the game folder:
 
 ```bat
 powershell -ExecutionPolicy Bypass -File scripts\db_restore.ps1
 ```
 
-This uses the newest `aime_backup*.sql` in the `scripts` folder (or pass `-File name.sql`) and asks you to type `YES` before it overwrites the `aime` database.
+This uses the newest `aime_backup*.sql` in the `backups` folder (or pass `-File name.sql`) and asks you to type `YES` before it overwrites the `aime` database. Before restoring, it saves the current data to `aime_backup_<date>_<time>_before_restore.sql` in the `backups` folder, and if that fails nothing is restored. Add `-SkipSafetyBackup` to skip this step. The safety backup is also skipped when the `aime` database doesn't exist yet, as on a new computer.
 
 **Command** (in Command Prompt, not PowerShell):
 
 ```bat
 mariadb -u root -p < aime_backup.sql
 ```
+
+**TUI:** run `python tui.py` from the `artemis` folder, choose **Restore Database**, pick a backup from the list (or type a file name), enter the MariaDB root password and type `YES` to confirm (see [ARTEMiS TUI](#artemis-tui)).
+
+</details>
+
+## ARTEMiS TUI
+
+<details>
+<summary>Click to show TUI instructions</summary>
+
+The TUI is a text-based admin tool for managing the server's data (users, cards, arcades, machines, songs and database backups) without writing SQL. Start it from the `artemis` folder with the venv active:
+
+```bat
+cd C:\cxbs\artemis
+venv\Scripts\activate.bat
+pip install asciimatics
+python tui.py
+```
+
+`asciimatics` is not in `requirements.txt`, so the `pip install` is needed once. The TUI reads `config\core.yaml` and talks to the database directly, so MariaDB must be running but the ARTEMiS server does not. Use `python tui.py --config <folder>` to read a different config folder. Move around with `Tab` and the arrow keys and press buttons with `Enter`.
+
+| Menu | What you can do |
+| ---- | --------------- |
+| User Management | Create, look up, edit (name, email, password, role) and delete users. View a user's best scores, or jump to one of their cards |
+| Card Management | Create, look up, edit (user, access code, memo, locked / banned) and delete cards. Access codes are 20 digits |
+| Arcade Management | Create, look up, edit and delete arcades |
+| Machine Management | Create, look up, edit, reassign to another arcade and delete machines |
+| Song List | The imported songs with artist and chart levels. It is empty until the songs are imported (setup step 3) |
+| Backup Database | Save the `aime` database to a `.sql` file |
+| Restore Database | Load a `.sql` backup back into the `aime` database |
+
+Lookup screens search by the field you pick, and a blank search lists everything. After you select a result, it shows at the bottom of that management screen and the Edit / Delete buttons become available. Deleting a user also deletes their cards, profile and scores, deleting an arcade also deletes its machines, and none of it can be undone.
+
+### Backup and restore
+
+These do the same job as `db_backup.ps1` and `db_restore.ps1` (see [Database maintenance](#database-maintenance)), and the files are interchangeable. Backups are written to, and listed from, the `backups` folder in the game folder (next to `artemis` and `scripts`).
+
+Both screens ask for the MariaDB **user** (default `root`), **password**, **host** and **port** (defaults come from `core.yaml`). Use an account that can create databases, not the `aime` app user. The password is passed to the MariaDB tool through an environment variable, so it never appears on a command line. The **bin folder** box is only needed if the MariaDB tools are not found automatically (it looks on `PATH` and in `Program Files\MariaDB*\bin`).
+
+* **Backup Database:** type a file name or leave it blank for `aime_backup_<date>_<time>.sql`. It will not overwrite an existing file.
+* **Restore Database:** pick a backup from the list (newest first), or type a file name or full path. This overwrites the tables in the database, so it only runs after you type `YES`. With **Safety backup** ticked (the default), it first saves the current data to `aime_backup_<date>_<time>_before_restore.sql` in the `backups` folder, and if that backup fails nothing is restored. The safety backup is skipped when the database doesn't exist yet. It's safest to close the game and server first.
+
+The screen stays still while a backup or restore runs, then shows the result or the error from the MariaDB tool.
 
 </details>
 
@@ -274,11 +320,16 @@ The release zip is meant to be extracted straight into a user's game folder. A s
    powershell -ExecutionPolicy Bypass -File make_release.ps1
    ```
 
-   Add `-Version 1.0` to name the file `release-1.0.zip`.
+   Add `-Version 1.0` to name the files `release-1.0.zip` and `release_update-1.0.zip`.
 
-3. The zip is written to `release\release.zip`. Upload it to the releases page.
+3. Two zips are written to the `release` folder. Upload both to the releases page:
 
-The zip contains, at its top level:
+   | Zip | For | Contents |
+   | --- | --- | -------- |
+   | `release.zip` | New installs | Everything |
+   | `release_update.zip` | People who already have working configs | The same, without `artemis\config\core.yaml` and `segatools.ini`, so extracting it over an existing install doesn't change those configs |
+
+`release.zip` contains, at its top level:
 
 | Item | Source |
 | ---- | ------ |
@@ -288,6 +339,8 @@ The zip contains, at its top level:
 | `crossbeats_sunrise.bat`, `segatools.ini`, `Rev_v11_patched.exe`, `CommIo.dll`, `CommIo.dll.orig` | From `scripts\` |
 | `inject.exe`, `cxbhook.dll` | From the segatools build |
 | `README.md` | This file |
+
+`release_update.zip` has the same layout, minus `artemis\config\core.yaml` and `segatools.ini`. Its other files, including the rest of `artemis\config` if there are any, are still replaced when it is extracted.
 
 The script leaves out your own `artemis\config` (database password and aimedb key), `venv`, logs, `.git` folders and Docker files. It also stops with an error if it finds a database backup (`aime_backup*`), a `.bak` file, a log or `aime.txt` anywhere in the bundle.
 

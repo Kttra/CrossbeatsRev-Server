@@ -5,7 +5,8 @@
 #   powershell -ExecutionPolicy Bypass -File scripts\db_backup.ps1 -File mybackup.sql
 #   powershell -ExecutionPolicy Bypass -File scripts\db_backup.ps1 -MariaDbBin "C:\Program Files\MariaDB 13.0\bin"
 #
-# Writes aime_backup_<date>_<time>.sql next to this script, or to -File.
+# Writes aime_backup_<date>_<time>.sql into the "backups" folder in the game folder (next to "scripts"),
+# or to -File (a relative name goes in the backups folder too). The folder is created if needed.
 # You will be asked for the MariaDB password of -User (default: root).
 # If the dump tool is not found automatically, point -MariaDbBin at MariaDB's "bin" folder.
 param(
@@ -16,7 +17,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$root = $PSScriptRoot
+$backupDir = Join-Path (Split-Path $PSScriptRoot -Parent) 'backups'
 $database = 'aime'
 
 # Find a MariaDB client tool. Each tool can have more than one name (newer installs use
@@ -62,10 +63,11 @@ function Find-Tool([string[]]$names) {
 
 $dump = Find-Tool @('mariadb-dump', 'mysqldump')
 
-if (-not $File) { $File = Join-Path $root ("aime_backup_{0}.sql" -f (Get-Date -Format 'yyyyMMdd_HHmmss')) }
-elseif (-not [System.IO.Path]::IsPathRooted($File)) { $File = Join-Path $root $File }
+if (-not $File) { $File = Join-Path $backupDir ("aime_backup_{0}.sql" -f (Get-Date -Format 'yyyyMMdd_HHmmss')) }
+elseif (-not [System.IO.Path]::IsPathRooted($File)) { $File = Join-Path $backupDir $File }
 
 if (Test-Path $File) { throw "$File already exists. Pick another name or delete it first." }
+New-Item -ItemType Directory -Force -Path (Split-Path $File -Parent) | Out-Null
 
 Write-Host "Backing up '$database' to $File"
 Write-Host "Using $dump"
