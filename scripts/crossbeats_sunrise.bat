@@ -2,7 +2,7 @@
 rem Starts the ARTEMiS server, then launches the game.
 rem Keep this file in the game folder (next to inject.exe and cxbhook.dll).
 rem If your patched game exe has a different name, change GAME_EXE below.
-set "GAME_EXE=Rev_v11_automount.exe"
+set "GAME_EXE=Rev_v11_patched.exe"
 
 pushd "%~dp0"
 

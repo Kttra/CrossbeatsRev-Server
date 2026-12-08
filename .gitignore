@@ -225,3 +225,6 @@ __marimo__/
 # Database backups (contain user data)
 aime_backup*.sql
 *.bak_ip
+
+# Release output (make_release.ps1)
+release/

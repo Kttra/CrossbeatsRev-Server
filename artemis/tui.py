@@ -24,6 +24,7 @@ from titles.cxb.schema.static import music as music_table
 try:
     from asciimatics.widgets import Frame, Layout, Text, Button, RadioButtons, CheckBox, Divider, Label, ListBox, Widget
     from asciimatics.scene import Scene
+    from asciimatics.event import KeyboardEvent
     from asciimatics.screen import Screen
     from asciimatics.exceptions import ResizeScreenError, NextScene, StopApplication
 except:
@@ -849,6 +850,12 @@ class PlayerScoresView(Frame):
         rows.sort(key=lambda r: r[0].lower())
         return [f"{t:<28.28} | {p:>5} | {b:>9} | {c}" for t, p, b, c in rows]
 
+    def process_event(self, event):
+        # Esc goes back, even while the list has focus
+        if isinstance(event, KeyboardEvent) and event.key_code == Screen.KEY_ESCAPE:
+            self._back()
+        return super(PlayerScoresView, self).process_event(event)
+
     def _back(self):
         raise NextScene("User Management")
 
@@ -888,6 +895,12 @@ class SongListView(Frame):
             levels = "/".join(f"{lvl:g}" if lvl is not None else "-" for _, lvl in sorted(s['levels'].items()))
             rows.append(f"{mcode:<8.8} | {str(s['title'] or '-'):<30.30} | {str(s['artist'] or '-'):<20.20} | {levels}")
         return rows
+
+    def process_event(self, event):
+        # Esc goes back, even while the list has focus
+        if isinstance(event, KeyboardEvent) and event.key_code == Screen.KEY_ESCAPE:
+            self._back()
+        return super(SongListView, self).process_event(event)
 
     def _back(self):
         raise NextScene("Main")
