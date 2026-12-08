@@ -1,6 +1,6 @@
 # CrossBeats Rev Server
 
-A solution for running **Crossbeats Rev. Sunrise** without SEGA's online service. It bundles multiple projects, each trimmed down and improved to support this one game:
+A solution for running **Crossbeats Rev. Sunrise** locally, without SEGA's online service. It bundles multiple projects, each trimmed down and improved to support this one game. This project also features additional enhancements and settings that make playing the game better.
 
 | Component | What it does | Docs |
 | --------- | ------------ | ---- |
@@ -15,7 +15,7 @@ A solution for running **Crossbeats Rev. Sunrise** without SEGA's online service
 ## Features
 
 * **No music selection timeout**: the timer on the music selection screen is set to infinite.
-* **More songs**: loads more songs than the original 1.0 offline patch.
+* **More songs**: loads more songs than the original 1.0 offline patch (if anyone has files for missing songs like the ios songs, please contact me).
 * **Borderless window mode**: run the game borderless instead of being forced into fullscreen.
 * **No aime password prompt**: the 4-digit passcode keypad is skipped when logging in with an existing aime profile.
 * **Automatic content mounting**: every folder under the game's `Mount\Option` directory whose name starts with `0` (`0000`, `0001`, ... `0068`, `0100`, ...) is mounted automatically, instead of the fixed list hardcoded in the original exe. `9999` is still mounted first.
@@ -29,11 +29,9 @@ A solution for running **Crossbeats Rev. Sunrise** without SEGA's online service
 | `C` | Add credit (max is 9) |
 | Hold `Enter` | Scan the virtual aime card |
 | `Space` | Test button (operator menu) |
-| `H` | Service button |
-| `Up` / `Down` | Menu up / down |
-| `Esc` | Menu back / exit |
-
-All keys can be rebound in `segatools.ini` (`[revio]` and `[aime]` sections) using [virtual-key codes](https://docs.microsoft.com/en-us/windows/win32/inputdev/virtual-key-codes).
+| `H` | Headphone button (does nothing currently) |
+| `Up` / `Down` | Menu up / down in operator menu |
+| `Esc` | Menu back / exit in operator menu |
 
 ## Setup
 
