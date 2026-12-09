@@ -27,7 +27,7 @@ from titles.cxb.database import CxbData
 from titles.cxb.schema.static import music as music_table
 
 try:
-    from asciimatics.widgets import Frame, Layout, Text, TextBox, Button, RadioButtons, CheckBox, Divider, Label, ListBox, Widget
+    from asciimatics.widgets import Frame, Layout, Text, TextBox, Button, RadioButtons, CheckBox, Divider, Label, ListBox, MultiColumnListBox, Widget
     from asciimatics.scene import Scene
     from asciimatics.event import KeyboardEvent
     from asciimatics.screen import Screen
@@ -178,6 +178,10 @@ def _score_json(raw) -> dict:
         except ValueError:
             return {}
     return raw if isinstance(raw, dict) else {}
+
+def _cell(text) -> str:
+    """Text for one list cell: no line breaks, tabs or other control characters that would mess up the drawing."""
+    return " ".join(str(text).split())
 
 data: CxbData = None
 cfg: CoreConfig = None
@@ -1026,13 +1030,19 @@ class PlayerScoresView(Frame):
 
         rows = loop.run_until_complete(self._load_rows())
         layout.add_widget(Label(f"Best scores for {state.selected_user} ({len(rows)} songs)"))
-        layout.add_widget(Label("Song                         | Plays |      Best | Score per chart (chart number: score)"))
         layout.add_widget(Divider())
-        layout.add_widget(ListBox(Widget.FILL_FRAME, [(r, i) for i, r in enumerate(rows)] if rows else [("No scores recorded for this user", 0)], name="rows", add_scroll_bar=True))
+        layout.add_widget(MultiColumnListBox(
+            Widget.FILL_FRAME,
+            ["35%", ">6", ">10", 0],
+            [(r, i) for i, r in enumerate(rows)] if rows else [(["No scores recorded for this user", "", "", ""], 0)],
+            titles=["Song", "Plays", "Best", "Score per chart (chart number: score)"],
+            name="rows",
+            add_scroll_bar=True
+        ))
 
         self.fix()
 
-    async def _load_rows(self) -> List[str]:
+    async def _load_rows(self) -> List[List[str]]:
         if not state.selected_user.id:
             return []
 
@@ -1053,7 +1063,7 @@ class PlayerScoresView(Frame):
             rows.append((str(title), plays, best, per_chart))
 
         rows.sort(key=lambda r: r[0].lower())
-        return [f"{t:<28.28} | {p:>5} | {b:>9} | {c}" for t, p, b, c in rows]
+        return [[_cell(t), str(p), str(b), c] for t, p, b, c in rows]
 
     def process_event(self, event):
         # Esc goes back, even while the list has focus
@@ -1087,18 +1097,24 @@ class SongListView(Frame):
 
         rows = loop.run_until_complete(self._load_rows())
         layout.add_widget(Label(f"Imported songs ({len(rows)})"))
-        layout.add_widget(Label("Code     | Title                          | Artist               | Chart levels"))
         layout.add_widget(Divider())
-        layout.add_widget(ListBox(Widget.FILL_FRAME, [(r, i) for i, r in enumerate(rows)] if rows else [("No songs imported yet, see the README (python read.py ...)", 0)], name="rows", add_scroll_bar=True))
+        layout.add_widget(MultiColumnListBox(
+            Widget.FILL_FRAME,
+            [9, "35%", "30%", 0],
+            [(r, i) for i, r in enumerate(rows)] if rows else [(["No songs imported yet, see the README (python read.py ...)", "", "", ""], 0)],
+            titles=["Code", "Title", "Artist", "Chart levels"],
+            name="rows",
+            add_scroll_bar=True
+        ))
 
         self.fix()
 
-    async def _load_rows(self) -> List[str]:
+    async def _load_rows(self) -> List[List[str]]:
         songs = await _load_song_info()
         rows = []
         for mcode, s in sorted(songs.items(), key=lambda kv: str(kv[1]['title'] or kv[0]).lower()):
             levels = "/".join(f"{lvl:g}" if lvl is not None else "-" for _, lvl in sorted(s['levels'].items()))
-            rows.append(f"{mcode:<8.8} | {str(s['title'] or '-'):<30.30} | {str(s['artist'] or '-'):<20.20} | {levels}")
+            rows.append([_cell(mcode), _cell(s['title'] or '-'), _cell(s['artist'] or '-'), levels])
         return rows
 
     def process_event(self, event):
@@ -2413,7 +2429,10 @@ if __name__ == "__main__":
 
     while True:
         try:
-            Screen.wrapper(demo, catch_interrupt=True, arguments=[last_scene])
+            # On Windows asciimatics only treats the console as Unicode when its code page is 65001 (UTF-8).
+            # Otherwise every character counts as one cell wide, so Japanese (double-width) song titles push the
+            # rest of the row over and leave stray characters behind as you scroll. Always use the Unicode-aware drawing.
+            Screen.wrapper(demo, catch_interrupt=True, arguments=[last_scene], unicode_aware=True)
             exit(0)
         except ResizeScreenError as e:
             last_scene = e.scene

@@ -78,4 +78,4 @@ foreach ($job in $jobs) {
 }
 
 if ($DryRun) { Write-Host "`nDry run only, nothing was written." }
-else { Write-Host "`nDone. Restart artemis, and allow inbound TCP 80, 8443 and 22345 in Windows Firewall if the game can't connect." }
+else { Write-Host "`nDone. Restart artemis, and allow inbound TCP 80, 8443, and 22345 in Windows Firewall if the game can't connect." }
