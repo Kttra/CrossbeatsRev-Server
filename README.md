@@ -117,80 +117,10 @@ $lines=([IO.File]::ReadAllText($p) -split "\r?\n") | Where-Object { $_.Trim() -n
 
 </details>
 
-## Game folder reference
-
-<details>
-<summary>Click to show what is in the game folder and where it comes from</summary>
-
-The **game folder** is the folder that contains the game exe. After extracting `release.zip` into it, it holds these files:
-
-| Item | What it is | Source in this repository |
-| ---- | ---------- | ------------------------- |
-| `artemis\` | The ARTEMiS server. `config\` is a default copy of `example_config`; `cert\` holds the stock certificates | [`artemis/`](artemis/) |
-| `scripts\` | Helper scripts for the IP address and database backups (see the table below) | [`scripts/`](scripts/) |
-| `crossbeats_sunrise.bat` | Run this to play: starts ARTEMiS, then launches the game. It lives in the game folder itself, not in `scripts` | [`scripts/crossbeats_sunrise.bat`](scripts/crossbeats_sunrise.bat) |
-| `segatools.ini` | Segatools config: borderless mode, key bindings, paths relative to the game folder. Goes in the game folder itself, not in `scripts` | [`scripts/segatools.ini`](scripts/segatools.ini) |
-| `Rev_v11_patched.exe` | The patched game exe, see [Features](#features). Launched by `crossbeats_sunrise.bat` | [`scripts/`](scripts/) |
-| `CommIo.dll`, `CommIo.dll.orig` | Updated `CommIo.dll` for the game, with the original kept as `CommIo.dll.orig`. Both go directly in the game folder | [`scripts/`](scripts/) |
-| `inject.exe`, `cxbhook.dll` | Segatools loader and hook, injected into the game exe | Built from [`segatools/`](segatools/) |
-| `DEVICE\` | Emulated hardware files, see the table below | `segatools/pki/` |
-
-The helper scripts, all in `scripts\`:
-
-| File | Purpose |
-| ---- | ------- |
-| [`set_ip.bat`](scripts/set_ip.bat) / [`set_ip.ps1`](scripts/set_ip.ps1) | Writes your PC's LAN IP into `segatools.ini` and ARTEMiS's `config/core.yaml` (run the `.bat`, it calls the `.ps1`) |
-| [`db_backup.ps1`](scripts/db_backup.ps1) | Backs up the ARTEMiS database (see [Database maintenance](#database-maintenance)) |
-| [`db_restore.ps1`](scripts/db_restore.ps1) | Restores the ARTEMiS database from a backup |
-
-These scripts work out the game folder themselves, as the folder above `scripts`. `crossbeats_sunrise.bat` uses the folder it is in.
-
-### The DEVICE folder
-
-Segatools reads its emulated hardware files from the `DEVICE` folder in the game folder (the paths are set in `segatools.ini`):
-
-| File | Required | Notes |
-| ---- | -------- | ----- |
-| `ca.crt` | Yes | Billing certificate, from [`segatools/pki/ca.crt`](segatools/pki/ca.crt). |
-| `billing.pub` | Yes | Billing public key, from [`segatools/pki/billing.pub`](segatools/pki/billing.pub). It must match the private key ARTEMiS uses for billing (`artemis/cert/billing.key`), so don't change one without the other. |
-| `aime.txt` | No | A text file with your 20-digit Aime card ID. If it's missing, segatools generates a random ID. Create the file to keep the same profile between runs. |
-| `eeprom.bin`, `sram.bin` | No | Created automatically as blank files on first run. |
-
-### Setting up without the release zip
-
-If you'd rather assemble the game folder yourself from a clone of this repository:
-
-1. Copy the `artemis` folder into the game folder, then copy `artemis\example_config` to `artemis\config`.
-2. Copy the `scripts` folder into the game folder, then move `scripts\crossbeats_sunrise.bat`, `scripts\segatools.ini`, `scripts\Rev_v11_patched.exe`, `scripts\CommIo.dll` and `scripts\CommIo.dll.orig` up into the game folder itself.
-3. Build segatools (see [Building a release](#building-a-release)) and copy `inject.exe` and `cxbhook.dll` from `segatools\build\zip\cxb\` into the game folder.
-4. Create the `DEVICE` folder in the game folder and copy `ca.crt` and `billing.pub` into it.
-5. Follow the [Setup](#setup) steps from step 1.
-
-</details>
-
 ## Database maintenance
 
 <details>
 <summary>Click to show database details</summary>
-
-Connect and inspect:
-
-```bat
-mariadb -u aime -p -h 127.0.0.1
-```
-
-```sql
-USE aime;
-SELECT COUNT(*) FROM cxb_static_music;
-SELECT version, COUNT(*) AS records FROM cxb_static_music GROUP BY version;
-SELECT COUNT(*) FROM aime_card;
-SELECT * FROM aime_card;
-
--- remove imported songs for a version (e.g. before re-importing)
--- these commands are not required to run and are here as an example of editing the db
-DELETE FROM cxb_static_music WHERE version = 2;
-DELETE FROM cxb_static_music WHERE version = 3;
-```
 
 ### Backup Data
 
@@ -252,6 +182,76 @@ mariadb -u root -p < aime_backup.sql
 ```
 
 **TUI:** run `python tui.py` from the `artemis` folder, choose **Restore Database**, pick a backup from the list (or type a file name), enter the MariaDB root password and type `YES` to confirm (see [ARTEMiS TUI](#artemis-tui)).
+
+### Connect and inspect
+
+```bat
+mariadb -u aime -p -h 127.0.0.1
+```
+
+```sql
+USE aime;
+SELECT COUNT(*) FROM cxb_static_music;
+SELECT version, COUNT(*) AS records FROM cxb_static_music GROUP BY version;
+SELECT COUNT(*) FROM aime_card;
+SELECT * FROM aime_card;
+
+-- remove imported songs for a version (e.g. before re-importing)
+-- these commands are not required to run and are here as an example of editing the db
+DELETE FROM cxb_static_music WHERE version = 2;
+DELETE FROM cxb_static_music WHERE version = 3;
+```
+
+</details>
+
+## Game folder reference
+
+<details>
+<summary>Click to show what is in the game folder and where it comes from</summary>
+
+The **game folder** is the folder that contains the game exe. After extracting `release.zip` into it, it holds these files:
+
+| Item | What it is | Source in this repository |
+| ---- | ---------- | ------------------------- |
+| `artemis\` | The ARTEMiS server. `config\` is a default copy of `example_config`; `cert\` holds the stock certificates | [`artemis/`](artemis/) |
+| `scripts\` | Helper scripts for the IP address and database backups (see the table below) | [`scripts/`](scripts/) |
+| `crossbeats_sunrise.bat` | Run this to play: starts ARTEMiS, then launches the game. It lives in the game folder itself, not in `scripts` | [`scripts/crossbeats_sunrise.bat`](scripts/crossbeats_sunrise.bat) |
+| `segatools.ini` | Segatools config: borderless mode, key bindings, paths relative to the game folder. Goes in the game folder itself, not in `scripts` | [`scripts/segatools.ini`](scripts/segatools.ini) |
+| `Rev_v11_patched.exe` | The patched game exe, see [Features](#features). Launched by `crossbeats_sunrise.bat` | [`scripts/`](scripts/) |
+| `CommIo.dll`, `CommIo.dll.orig` | Updated `CommIo.dll` for the game, with the original kept as `CommIo.dll.orig`. Both go directly in the game folder | [`scripts/`](scripts/) |
+| `inject.exe`, `cxbhook.dll` | Segatools loader and hook, injected into the game exe | Built from [`segatools/`](segatools/) |
+| `DEVICE\` | Emulated hardware files, see the table below | `segatools/pki/` |
+
+The helper scripts, all in `scripts\`:
+
+| File | Purpose |
+| ---- | ------- |
+| [`set_ip.bat`](scripts/set_ip.bat) / [`set_ip.ps1`](scripts/set_ip.ps1) | Writes your PC's LAN IP into `segatools.ini` and ARTEMiS's `config/core.yaml` (run the `.bat`, it calls the `.ps1`) |
+| [`db_backup.ps1`](scripts/db_backup.ps1) | Backs up the ARTEMiS database (see [Database maintenance](#database-maintenance)) |
+| [`db_restore.ps1`](scripts/db_restore.ps1) | Restores the ARTEMiS database from a backup |
+
+These scripts work out the game folder themselves, as the folder above `scripts`. `crossbeats_sunrise.bat` uses the folder it is in.
+
+### The DEVICE folder
+
+Segatools reads its emulated hardware files from the `DEVICE` folder in the game folder (the paths are set in `segatools.ini`):
+
+| File | Required | Notes |
+| ---- | -------- | ----- |
+| `ca.crt` | Yes | Billing certificate, from [`segatools/pki/ca.crt`](segatools/pki/ca.crt). |
+| `billing.pub` | Yes | Billing public key, from [`segatools/pki/billing.pub`](segatools/pki/billing.pub). It must match the private key ARTEMiS uses for billing (`artemis/cert/billing.key`), so don't change one without the other. |
+| `aime.txt` | No | A text file with your 20-digit Aime card ID. If it's missing, segatools generates a random ID. Create the file to keep the same profile between runs. |
+| `eeprom.bin`, `sram.bin` | No | Created automatically as blank files on first run. |
+
+### Setting up without the release zip
+
+If you'd rather assemble the game folder yourself from a clone of this repository:
+
+1. Copy the `artemis` folder into the game folder, then copy `artemis\example_config` to `artemis\config`.
+2. Copy the `scripts` folder into the game folder, then move `scripts\crossbeats_sunrise.bat`, `scripts\segatools.ini`, `scripts\Rev_v11_patched.exe`, `scripts\CommIo.dll` and `scripts\CommIo.dll.orig` up into the game folder itself.
+3. Build segatools (see [Building a release](#building-a-release)) and copy `inject.exe` and `cxbhook.dll` from `segatools\build\zip\cxb\` into the game folder.
+4. Create the `DEVICE` folder in the game folder and copy `ca.crt` and `billing.pub` into it.
+5. Follow the [Setup](#setup) steps from step 1.
 
 </details>
 
