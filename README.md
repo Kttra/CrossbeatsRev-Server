@@ -5,7 +5,7 @@ A solution for running **Crossbeats Rev. Sunrise** locally, without SEGA's onlin
 | Component | What it does | Docs |
 | --------- | ------------ | ---- |
 | [`artemis`](artemis/) | The game server. Handles ALL.NET, aime card login and Crossbeats Rev. Sunrise's own requests (profiles, scores, game settings and song data), all saved to a MariaDB database. Also includes an admin [TUI](#artemis-tui) | [artemis/readme.md](artemis/readme.md) |
-| [`segatools`](segatools/) | Loaders and hardware emulators for the Nu and ALLS platforms | [segatools/README.md](segatools/README.md) |
+| [`segatools`](segatools/) | Lets the game run on a normal PC. `inject.exe` loads `cxbhook.dll` into the game exe, which emulates the cabinet hardware (keyboard controls, virtual aime card, `DEVICE` files) and points the game's network traffic at your ARTEMiS server. Configured in `segatools.ini` | [segatools/README.md](segatools/README.md) |
 | [`Rev_v11_patched.exe`](scripts/) | Original crossbeats launch executable file updated with new features | [features](#features) |
 
 ## Supported game
