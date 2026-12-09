@@ -96,7 +96,7 @@ scripts\set_ip.bat -DryRun        :: shows the changes without writing anything
 
 ### 5. Launch
 
-Run `crossbeats_sunrise.bat` from the game folder. It starts ARTEMiS in its own window, waits 4 seconds, then injects `cxbhook.dll` into the game exe. The exe name is set by `GAME_EXE` at the top of the script (`Rev_v11_patched.exe` by default), so edit it there if you use a different exe.
+Run `crossbeats_sunrise.bat` from the game folder. It starts ARTEMiS in its own window, waits 4 seconds, then injects `cxbhook.dll` into the game exe. If ARTEMiS is already running (something is listening on its aimedb port, set by `ARTEMIS_PORT` at the top of the script, 22345 by default), it skips that and launches the game straight away. The exe name is set by `GAME_EXE` at the top of the script (`Rev_v11_patched.exe` by default), so edit it there if you use a different exe.
 
 If the game can't connect, allow inbound TCP 80, 8443, and 22345 in Windows Firewall. Also try checking your IP LAN address and make sure it is correct for `segatools.ini` and ARTEMiS's `core.yaml`.
 
@@ -216,7 +216,7 @@ The **game folder** is the folder that contains the game exe. After extracting `
 | ---- | ---------- | ------------------------- |
 | `artemis\` | The ARTEMiS server. `config\` is a default copy of `example_config`; `cert\` holds the stock certificates | [`artemis/`](artemis/) |
 | `scripts\` | Helper scripts for the IP address and database backups (see the table below) | [`scripts/`](scripts/) |
-| `crossbeats_sunrise.bat` | Run this to play: starts ARTEMiS, then launches the game. It lives in the game folder itself, not in `scripts` | [`scripts/crossbeats_sunrise.bat`](scripts/crossbeats_sunrise.bat) |
+| `crossbeats_sunrise.bat` | Run this to play: starts ARTEMiS (unless it's already running), then launches the game. It lives in the game folder itself, not in `scripts` | [`scripts/crossbeats_sunrise.bat`](scripts/crossbeats_sunrise.bat) |
 | `segatools.ini` | Segatools config: borderless mode, key bindings, paths relative to the game folder | [`segatools/dist/cxb/segatools.ini`](segatools/dist/cxb/segatools.ini) |
 | `Rev_v11_patched.exe` | The patched game exe, see [Features](#features). Launched by `crossbeats_sunrise.bat` | [`scripts/`](scripts/) |
 | `CommIo.dll`, `CommIo.dll.orig` | Updated `CommIo.dll` for the game, with the original kept as `CommIo.dll.orig`. Both go directly in the game folder | [`scripts/`](scripts/) |
