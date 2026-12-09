@@ -4,7 +4,7 @@ A solution for running **Crossbeats Rev. Sunrise** locally, without SEGA's onlin
 
 | Component | What it does | Docs |
 | --------- | ------------ | ---- |
-| [`artemis`](artemis/) | Network service emulator (ALL.NET and the game's server-side services) | [artemis/readme.md](artemis/readme.md) |
+| [`artemis`](artemis/) | The game server. Handles ALL.NET, aime card login and Crossbeats Rev. Sunrise's own requests (profiles, scores, game settings and song data), all saved to a MariaDB database. Also includes an admin [TUI](#artemis-tui) | [artemis/readme.md](artemis/readme.md) |
 | [`segatools`](segatools/) | Loaders and hardware emulators for the Nu and ALLS platforms | [segatools/README.md](segatools/README.md) |
 | [`Rev_v11_patched.exe`](scripts/) | Original crossbeats launch executable file updated with new features | [features](#features) |
 
