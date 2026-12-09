@@ -46,8 +46,8 @@ The zip contains the ARTEMiS server (with a default `config`), `crossbeats_sunri
 
 ### 1. Install prerequisites
 
-* Python 3.11 (tick **Add to PATH** in the installer)
-* MariaDB (remember the root password you set)
+* [Python 3.11](https://www.python.org/downloads/release/python-3119/): on that page, download **Windows installer (64-bit)** (3.11.9 is the last 3.11 release with a Windows installer). Tick **Add python.exe to PATH** on the first screen. The installer also installs the `py` launcher used in the commands below, so you don't need anything else. If `py -3.11` is later not recognized, run the installer again, choose **Modify**, and make sure **py launcher** is ticked.
+* [MariaDB](https://mariadb.org/download/): choose **Windows**, **x86_64** and the **MSI package**, then download and run it. Remember the root password you set during the install.
 
 ### 2. Set up ARTEMiS
 
@@ -63,7 +63,7 @@ python -m pip install starlette==0.52.1
 
 ### 3. Create the database and configure ARTEMiS
 
-Open the MariaDB client, log in as root, and run the following, replacing `<password>` with a password you choose (be share to remember it):
+Open the MariaDB client, log in as root, and run the following, replacing `<password>` with a password you choose (be sure to remember it):
 
 ```sql
 CREATE USER 'aime'@'localhost' IDENTIFIED BY '<password>';
@@ -79,7 +79,6 @@ Then edit `artemis\config\core.yaml`:
 Finally, create the tables and import the song data (from the `artemis` folder, with the venv active):
 
 ```bat
-py -3.11 -m venv venv
 python dbutils.py create
 python read.py --game SDCA --version 2 --binfolder titles/cxb/data
 ```
