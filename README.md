@@ -40,11 +40,9 @@ A solution for running **Crossbeats Rev. Sunrise** locally, without SEGA's onlin
 
 Download `release.zip` from the releases page and **extract it into your game folder**, the folder that contains the game exe (for example `C:\cxbs`). The examples below use `C:\cxbs`, but any location works as long as you adjust the paths. Run commands from the game folder.
 
-The zip contains the ARTEMiS server (with a default `config`), `crossbeats_sunrise.bat`, the helper `scripts`, `segatools.ini`, the `DEVICE` folder, `inject.exe`, `cxbhook.dll`, the patched game exe `Rev_v11_patched.exe`, and `CommIo.dll` (with the original saved as `CommIo.dll.orig`). See [Game folder reference](#game-folder-reference) for what each file is. It does not include the game itself, Python or MariaDB. If you already have a `segatools.ini` or `CommIo.dll` you want to keep, back them up first because the zip replaces them.
+The zip contains the ARTEMiS server (with a default `config`), `crossbeats_sunrise.bat`, the helper `scripts`, `segatools.ini`, the `DEVICE` folder, `inject.exe`, `cxbhook.dll`, the patched game exe `Rev_v11_patched.exe`, and `CommIo.dll` (with the original saved as `CommIo.dll.orig`). See [Game folder reference](#game-folder-reference) for what each file is. It does not include the game itself, Python or MariaDB. If you already have a `segatools.ini` or `core.yaml` you want to keep, back them up first because the zip replaces them.
 
-**Updating an existing install:** download `release_update.zip` instead and extract it over your game folder (choose to overwrite when asked). It has the same contents as `release.zip` except for `artemis\config\core.yaml` and `segatools.ini`, so your database password, aimedb key, IP address and key bindings are not touched. Everything else is replaced, including `CommIo.dll`. If a new version adds settings to those two files, compare your copies with the ones in `release.zip`.
-
-For more background on ARTEMiS itself, see the [ARTEMiS Windows install guide](artemis/docs/INSTALL_WINDOWS.md).
+**Updating an existing install:** download `release_update.zip` instead and extract it over your game folder (choose to overwrite when asked). It has the same contents as `release.zip` except for `artemis\config\core.yaml` and `segatools.ini`, so your database password, aimedb key, IP address and key bindings are not touched. Everything else is replaced, including `CommIo.dll`. For more background on ARTEMiS itself, see the [ARTEMiS Windows install guide](artemis/docs/INSTALL_WINDOWS.md).
 
 ### 1. Install prerequisites
 
@@ -65,7 +63,7 @@ python -m pip install starlette==0.52.1
 
 ### 3. Create the database and configure ARTEMiS
 
-Open the MariaDB client, log in as root, and run the following, replacing `<password>` with a password you choose:
+Open the MariaDB client, log in as root, and run the following, replacing `<password>` with a password you choose (be share to remember it):
 
 ```sql
 CREATE USER 'aime'@'localhost' IDENTIFIED BY '<password>';
@@ -76,19 +74,19 @@ GRANT Alter,Create,Delete,Drop,Index,Insert,References,Select,Update ON aime.* T
 Then edit `artemis\config\core.yaml`:
 
 * `database` → `password`: the password you chose above.
-* `aimedb` → `key`: **required.** The server won't start without it, and aimedb requests fail if it's wrong. ARTEMiS doesn't generate this key for you.
 * `server` → `hostname`: your PC's LAN IP (step 4 can write this for you).
 
 Finally, create the tables and import the song data (from the `artemis` folder, with the venv active):
 
 ```bat
+py -3.11 -m venv venv
 python dbutils.py create
 python read.py --game SDCA --version 2 --binfolder titles/cxb/data
 ```
 
 ### 4. Set your IP address
 
-Both `segatools.ini` (`[dns]` `default` and `title`) and ARTEMiS's `config\core.yaml` need your server PC's LAN IP (`127.0.0.1` and `localhost` are rejected). `set_ip` writes it into both (backups are saved as `.bak_ip`). Double-click `scripts\set_ip.bat`, or run it from the game folder:
+Both `segatools.ini` (`[dns]` `default` and `title`) and ARTEMiS's `config\core.yaml` need your server PC's LAN IP (`127.0.0.1` and `localhost` are rejected). `set_ip` writes it into both (backups are saved as `.bak_ip`). Either change them manually or run `scripts\set_ip.bat`:
 
 ```bat
 scripts\set_ip.bat                :: auto-detects this PC's LAN IP and asks you to confirm
@@ -100,7 +98,7 @@ scripts\set_ip.bat -DryRun        :: shows the changes without writing anything
 
 Run `crossbeats_sunrise.bat` from the game folder. It starts ARTEMiS in its own window, waits 4 seconds, then injects `cxbhook.dll` into the game exe. The exe name is set by `GAME_EXE` at the top of the script (`Rev_v11_patched.exe` by default), so edit it there if you use a different exe.
 
-If the game can't connect, allow inbound TCP 80, 8443 and 22345 in Windows Firewall. Also try checking your IP LAN address and make sure it is correct for `segatools.ini` and ARTEMiS's `core.yaml`.
+If the game can't connect, allow inbound TCP 80, 8443, and 22345 in Windows Firewall. Also try checking your IP LAN address and make sure it is correct for `segatools.ini` and ARTEMiS's `core.yaml`.
 
 To run the server on its own, from the `artemis` folder:
 
@@ -108,9 +106,9 @@ To run the server on its own, from the `artemis` folder:
 python index.py
 ```
 
-### 6. Add songs
+### 6. Add songs (Optional)
 
-Put song folders in `Mount\Option` inside the game folder. If you ever edit `..\artemis\titles\cxb\data\rss2\MusicArchiveList-NonOmni.csv`, run this from the game folder afterwards to normalise line endings and trailing commas:
+Song files are located in `Mount\Option` inside of the game folder which means you may have a different version that contains less or more songs. It is possible to manually edit the song list through `..\artemis\titles\cxb\data\rss2\MusicArchiveList-NonOmni.csv` or `..\artemis\titles\cxb\data\rss2\MusicArchiveList.csv`. If you ever edit the song list, run the below commands in powershell to normalise line endings and trailing commas:
 
 ```powershell
 $p = Join-Path $PWD 'artemis\titles\cxb\data\rss2\MusicArchiveList-NonOmni.csv'
@@ -190,13 +188,14 @@ SELECT COUNT(*) FROM aime_card;
 SELECT * FROM aime_card;
 
 -- remove imported songs for a version (e.g. before re-importing)
+-- these commands are not required to run and are here as an example of editing the db
 DELETE FROM cxb_static_music WHERE version = 2;
 DELETE FROM cxb_static_music WHERE version = 3;
 ```
 
-### Backup
+### Backup Data
 
-On the main computer, use the script, the command or the [TUI](#artemis-tui). All three do the same thing.
+On your main computer, use the script, the command or the [TUI](#artemis-tui). All three do the same thing.
 
 **Script:** run [`scripts/db_backup.ps1`](scripts/db_backup.ps1) from the game folder:
 
@@ -218,9 +217,9 @@ On some installs the programs are named `mysqldump` and `mysql` instead of `mari
 
 Keep backups private, since they contain user data.
 
-### Restore on a new computer
+### Restore data on a new computer
 
-Repeat the ARTEMiS install steps (without `dbutils.py create`):
+Repeat the ARTEMiS install steps (without `dbutils.py create`) if the new computer has never been set up before:
 
 ```bat
 cd artemis
@@ -245,7 +244,7 @@ Then restore the backup, using the script, the command or the [TUI](#artemis-tui
 powershell -ExecutionPolicy Bypass -File scripts\db_restore.ps1
 ```
 
-This uses the newest `aime_backup*.sql` in the `backups` folder (or pass `-File name.sql`) and asks you to type `YES` before it overwrites the `aime` database. Before restoring, it saves the current data to `aime_backup_<date>_<time>_before_restore.sql` in the `backups` folder, and if that fails nothing is restored. Add `-SkipSafetyBackup` to skip this step. The safety backup is also skipped when the `aime` database doesn't exist yet, as on a new computer.
+This uses `aime_backup*.sql` in the `backups` folder (or pass `-File name.sql`) and asks you to type `YES` before it overwrites the `aime` database. Before restoring, it saves the current data to `aime_backup_<date>_<time>_before_restore.sql` in the `backups` folder, and if that fails nothing is restored. Add `-SkipSafetyBackup` to skip this step. The safety backup is also skipped when the `aime` database doesn't exist yet, as on a new computer.
 
 **Command** (in Command Prompt, not PowerShell):
 
