@@ -217,7 +217,7 @@ The **game folder** is the folder that contains the game exe. After extracting `
 | `artemis\` | The ARTEMiS server. `config\` is a default copy of `example_config`; `cert\` holds the stock certificates | [`artemis/`](artemis/) |
 | `scripts\` | Helper scripts for the IP address and database backups (see the table below) | [`scripts/`](scripts/) |
 | `crossbeats_sunrise.bat` | Run this to play: starts ARTEMiS, then launches the game. It lives in the game folder itself, not in `scripts` | [`scripts/crossbeats_sunrise.bat`](scripts/crossbeats_sunrise.bat) |
-| `segatools.ini` | Segatools config: borderless mode, key bindings, paths relative to the game folder. Goes in the game folder itself, not in `scripts` | [`scripts/segatools.ini`](scripts/segatools.ini) |
+| `segatools.ini` | Segatools config: borderless mode, key bindings, paths relative to the game folder | [`segatools/dist/cxb/segatools.ini`](segatools/dist/cxb/segatools.ini) |
 | `Rev_v11_patched.exe` | The patched game exe, see [Features](#features). Launched by `crossbeats_sunrise.bat` | [`scripts/`](scripts/) |
 | `CommIo.dll`, `CommIo.dll.orig` | Updated `CommIo.dll` for the game, with the original kept as `CommIo.dll.orig`. Both go directly in the game folder | [`scripts/`](scripts/) |
 | `inject.exe`, `cxbhook.dll` | Segatools loader and hook, injected into the game exe | Built from [`segatools/`](segatools/) |
@@ -249,8 +249,8 @@ Segatools reads its emulated hardware files from the `DEVICE` folder in the game
 If you'd rather assemble the game folder yourself from a clone of this repository:
 
 1. Copy the `artemis` folder into the game folder, then copy `artemis\example_config` to `artemis\config`.
-2. Copy the `scripts` folder into the game folder, then move `scripts\crossbeats_sunrise.bat`, `scripts\segatools.ini`, `scripts\Rev_v11_patched.exe`, `scripts\CommIo.dll` and `scripts\CommIo.dll.orig` up into the game folder itself.
-3. Build segatools (see [Building a release](#building-a-release)) and copy `inject.exe` and `cxbhook.dll` from `segatools\build\zip\cxb\` into the game folder.
+2. Copy the `scripts` folder into the game folder, then move `scripts\crossbeats_sunrise.bat`, `scripts\Rev_v11_patched.exe`, `scripts\CommIo.dll` and `scripts\CommIo.dll.orig` up into the game folder itself.
+3. Build segatools (see [Building a release](#building-a-release)) and copy `inject.exe` and `cxbhook.dll` from `segatools\build\zip\cxb\` into the game folder, along with `segatools\dist\cxb\segatools.ini`.
 4. Create the `DEVICE` folder in the game folder and copy `ca.crt` and `billing.pub` into it.
 5. Follow the [Setup](#setup) steps from step 1.
 
@@ -335,8 +335,9 @@ The release zip is meant to be extracted straight into a user's game folder. A s
 | `artemis\` | The `artemis` folder, with `config\` made from `example_config` and only the stock certificates in `cert\` |
 | `scripts\` | Everything in `scripts\` except the files that go directly in the game folder (listed below) |
 | `DEVICE\` | `ca.crt` and `billing.pub` from the segatools build |
-| `crossbeats_sunrise.bat`, `segatools.ini`, `Rev_v11_patched.exe`, `CommIo.dll`, `CommIo.dll.orig` | From `scripts\` |
-| `inject.exe`, `cxbhook.dll` | From the segatools build |
+| `crossbeats_sunrise.bat`, `Rev_v11_patched.exe`, `CommIo.dll`, `CommIo.dll.orig` | From `scripts\` |
+| `inject.exe`, `cxbhook.dll` | From the segatools build (`segatools\build\zip\cxb\`) |
+| `segatools.ini` | `segatools\dist\cxb\segatools.ini`, the file the segatools build packages (edit it there) |
 | `README.md` | This file |
 
 `release_update.zip` has the same layout, minus `artemis\config\core.yaml` and `segatools.ini`. Its other files, including the rest of `artemis\config` if there are any, are still replaced when it is extracted.
@@ -347,7 +348,9 @@ The script leaves out your own `artemis\config` (database password and aimedb ke
 
 ## Credits
 
-This solution has been modified and improved to better support and setup for Crossbeats Rev. Sunrise. Below are the projects that it has branched off from:
+This project started when I came across ARTEMiS and Segatools, two amazing projects that I saw years ago but hadn't gotten around to trying them until recently. I ran into some issues getting them set up, so I wanted to write a guide made specifically for Crossbeats Rev. Sunrise. On top of that, the version of the game that's floating around (1.03.14) doesn't seem to work quite right with ARTEMiS out of the box (the original non-omni music list was crashing with it). I ended up making more and more edits to both projects, and eventually felt it was worth releasing my modified version in case anyone else wants to set it up themselves. I hope this project ends up being useful for someone.
+
+Below are the projects that this one has branched off from:
 
 * [ARTEMiS](https://gitea.tendokyu.moe/Hay1tsme/artemis): network service emulator, by Hay1tsme and contributors
 * [Segatools](https://gitea.tendokyu.moe/Hay1tsme/segatools): loaders and hardware emulators, originally by Hay1tsme and contributors

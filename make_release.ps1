@@ -1,7 +1,8 @@
 # make_release.ps1 - bundle everything into release zips that users can extract into their game folder.
 #
 # Before running this, build segatools once (cd segatools; .\docker-build.bat). This script
-# takes inject.exe, cxbhook.dll and the DEVICE files from segatools\build\zip\cxb.
+# takes inject.exe, cxbhook.dll and the DEVICE files from segatools\build\zip\cxb, and segatools.ini
+# from segatools\dist\cxb (the file the segatools build packages, so edit it there).
 #
 # Usage:
 #   powershell -ExecutionPolicy Bypass -File make_release.ps1
@@ -46,6 +47,7 @@ $configFiles = @('artemis\config\core.yaml', 'segatools.ini')
 $artemis = Join-Path $repo 'artemis'
 $scripts = Join-Path $repo 'scripts'
 $built   = Join-Path $repo 'segatools\build\zip\cxb'
+$segaDist = Join-Path $repo 'segatools\dist\cxb'
 
 # ---- check that everything we need exists ---------------------------------------
 $required = @(
@@ -56,7 +58,7 @@ $required = @(
     (Join-Path $scripts 'set_ip.ps1'),
     (Join-Path $scripts 'db_backup.ps1'),
     (Join-Path $scripts 'db_restore.ps1'),
-    (Join-Path $scripts 'segatools.ini'),
+    (Join-Path $segaDist 'segatools.ini'),
     (Join-Path $scripts 'Rev_v11_patched.exe'),
     (Join-Path $scripts 'CommIo.dll'),
     (Join-Path $scripts 'CommIo.dll.orig'),
@@ -102,7 +104,7 @@ foreach ($f in 'billing.key', 'server.key', 'server.pem') {
 Write-Host 'Copying scripts...'
 $scriptsDst = Join-Path $staging 'scripts'
 New-Item -ItemType Directory -Force -Path $scriptsDst | Out-Null
-$notInScripts = @('crossbeats_sunrise.bat', 'segatools.ini', 'Rev_v11_patched.exe', 'CommIo.dll', 'CommIo.dll.orig')   # these go in the game folder itself
+$notInScripts = @('crossbeats_sunrise.bat', 'Rev_v11_patched.exe', 'CommIo.dll', 'CommIo.dll.orig')   # these go in the game folder itself
 Get-ChildItem $scripts -File |
     Where-Object { $_.Name -notin $notInScripts -and $_.Name -notlike 'aime_backup*.sql' -and $_.Name -notlike '*.bak_ip' } |
     Copy-Item -Destination $scriptsDst
@@ -110,7 +112,7 @@ Get-ChildItem $scripts -File |
 # ---- game folder files -------------------------------------------------------------
 Write-Host 'Copying game folder files...'
 Copy-Item (Join-Path $scripts 'crossbeats_sunrise.bat') $staging
-Copy-Item (Join-Path $scripts 'segatools.ini') $staging
+Copy-Item (Join-Path $segaDist 'segatools.ini') $staging
 Copy-Item (Join-Path $scripts 'Rev_v11_patched.exe') $staging
 Copy-Item (Join-Path $scripts 'CommIo.dll') $staging
 Copy-Item (Join-Path $scripts 'CommIo.dll.orig') $staging
