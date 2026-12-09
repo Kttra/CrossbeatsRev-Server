@@ -14,6 +14,7 @@ A solution for running **Crossbeats Rev. Sunrise** locally, without SEGA's onlin
 
 ## Features
 
+* **Score and game setting saving**: your scores and game settings are saved to the local server's database, so they carry over between play sessions.
 * **No music selection timeout**: the timer on the music selection screen is set to infinite.
 * **More songs**: loads more songs than the original 1.0 offline patch (if anyone has files for missing songs like the ios songs, please contact me).
 * **Borderless window mode**: run the game borderless instead of being forced into fullscreen.
