@@ -4,9 +4,9 @@ A solution for running **Crossbeats Rev. Sunrise** locally, without SEGA's onlin
 
 | Component | What it does | Docs |
 | --------- | ------------ | ---- |
-| [`artemis`](artemis/) | The game server. Handles ALL.NET, aime card login and Crossbeats Rev. Sunrise's own requests (profiles, scores, game settings and song data), all saved to a MariaDB database. Also includes an admin [TUI](#artemis-tui) | [artemis/readme.md](artemis/readme.md) |
-| [`segatools`](segatools/) | Lets the game run on a normal PC. `inject.exe` loads `cxbhook.dll` into the game exe, which emulates the cabinet hardware (keyboard controls, virtual aime card, `DEVICE` files) and points the game's network traffic at your ARTEMiS server. Configured in `segatools.ini` | [segatools/README.md](segatools/README.md) |
-| [`Rev_v11_patched.exe`](scripts/) | Original crossbeats launch executable file updated with new features | [features](#features) |
+| [`artemis`](artemis/) | The game server. Handles aime card login and Crossbeats Rev. Sunrise's requests (profiles, scores, game settings and song data), all saved to a MariaDB database. Also includes an admin [TUI](#artemis-tui) to manage the db. | [artemis/readme.md](artemis/readme.md) |
+| [`segatools`](segatools/) | Lets the game run on a normal PC. `inject.exe` loads `cxbhook.dll` into the game exe, which emulates the cabinet hardware (keyboard controls, virtual aime card, `DEVICE` files) and points the game's network traffic to the ARTEMiS server. Configured in `segatools.ini` | [segatools/README.md](segatools/README.md) |
+| [`Rev_v11_patched.exe`](scripts/) | Original crossbeats launch executable file updated with quality of life features | [features](#features) |
 
 ## Supported game
 
@@ -20,7 +20,7 @@ A solution for running **Crossbeats Rev. Sunrise** locally, without SEGA's onlin
 * **Borderless window mode**: run the game borderless instead of being forced into fullscreen.
 * **No aime password prompt**: the 4-digit passcode keypad is skipped when logging in with an existing aime profile.
 * **Automatic content mounting**: every folder under the game's `Mount\Option` directory whose name starts with `0` (`0000`, `0001`, ... `0068`, `0100`, ...) is mounted automatically, instead of the fixed list hardcoded in the original exe. `9999` is still mounted first.
-* **Pause when not focused**: set `pauseWhenNotFocused` in the `[gfx]` section of `segatools.ini` to choose whether the game keeps rendering in the background when its window isn't selected.
+* **Pause when not focused**: set `pauseWhenNotFocused` in the `[gfx]` section of `segatools.ini` to choose whether the game keeps rendering in the background when its window isn't selected (only activates 50 seconds after launch so the game can connect to artemis without being interrupted).
 * **Resolution / window size**: set `width` and `height` in the `[gfx]` section of `segatools.ini` (both must be set, the game's own 1920x1080 is used by default).
 
 ## Controls
@@ -160,6 +160,8 @@ On some installs the programs are named `mysqldump` and `mysql` instead of `mari
 
 Keep backups private, since they contain user data.
 
+**Your aime card ID is saved too.** Your user is tied to the card ID in `DEVICE\aime.txt` (see [The DEVICE folder](#the-device-folder)), so the script and the TUI also copy it next to the database backup as `aime_backup_<date>_<time>.aime.txt`. Keep the two files together. Add `-SkipAimeFile` to the script to leave it out. Method 2 only dumps the database, so copy `DEVICE\aime.txt` yourself if you use it.
+
 ### Restore data on a new computer
 
 Repeat the ARTEMiS install steps (without `dbutils.py create`) if the new computer has never been set up before:
@@ -197,6 +199,8 @@ mariadb -u root -p < aime_backup.sql
 ```
 
 **Method 3: TUI.** Run `python tui.py` from the `artemis` folder, choose **Restore Database**, pick a backup from the list (or type a file name), enter the MariaDB root password and type `YES` to confirm (see [ARTEMiS TUI](#artemis-tui)).
+
+**aime.txt:** if a `.aime.txt` file with the same name as the backup sits next to it (the backup script and the TUI create one), the restore puts it back as `DEVICE\aime.txt` so you log in as the same user. If a different `aime.txt` is already there, the script asks you to type `YES` before replacing it, and the one it replaces is kept as `aime_backup_<date>_<time>_before_restore.aime.txt` in the `backups` folder. Add `-SkipAimeFile` to the script to leave `aime.txt` alone. When restoring by hand (Method 2), copy the saved file to `DEVICE\aime.txt` yourself, or you will start as a new user.
 
 ### Connect and inspect
 
@@ -256,7 +260,7 @@ Segatools reads its emulated hardware files from the `DEVICE` folder in the game
 | ---- | -------- | ----- |
 | `ca.crt` | Yes | Billing certificate, from [`segatools/pki/ca.crt`](segatools/pki/ca.crt). |
 | `billing.pub` | Yes | Billing public key, from [`segatools/pki/billing.pub`](segatools/pki/billing.pub). It must match the private key ARTEMiS uses for billing (`artemis/cert/billing.key`), so don't change one without the other. |
-| `aime.txt` | No | Your 20-digit Aime card ID. Segatools generates a random one and saves it here the first time, and your user stays the same as long as this file is there and the ID in it doesn't change. Back it up to keep your user, or create it yourself to use a specific ID. |
+| `aime.txt` | No | Your 20-digit Aime card ID. Segatools generates a random one and saves it here the first time, and your user stays the same as long as this file is there and the ID in it doesn't change. Database backups save a copy of it next to the `.sql` file, see [Backup Data](#backup-data). You can also create it yourself to use a specific ID. |
 | `eeprom.bin`, `sram.bin` | No | Created automatically as blank files on first run. |
 
 ### Setting up without the release zip
@@ -305,8 +309,10 @@ These do the same job as `db_backup.ps1` and `db_restore.ps1` (see [Database mai
 
 Both screens ask for the MariaDB **user** (default `root`), **password**, **host** and **port** (defaults come from `core.yaml`). Use an account that can create databases, not the `aime` app user. The password is passed to the MariaDB tool through an environment variable, so it never appears on a command line. The **bin folder** box is only needed if the MariaDB tools are not found automatically (it looks on `PATH` and in `Program Files\MariaDB*\bin`).
 
-* **Backup Database:** type a file name or leave it blank for `aime_backup_<date>_<time>.sql`. It will not overwrite an existing file.
+* **Backup Database:** type a file name or leave it blank for `aime_backup_<date>_<time>.sql`. It will not overwrite an existing file. It also saves `DEVICE\aime.txt` (your aime card ID) next to it as `aime_backup_<date>_<time>.aime.txt`, and the result box tells you whether that was saved.
 * **Restore Database:** pick a backup from the list (newest first), or type a file name or full path. This overwrites the tables in the database, so it only runs after you type `YES`. With **Safety backup** ticked (the default), it first saves the current data to `aime_backup_<date>_<time>_before_restore.sql` in the `backups` folder, and if that backup fails nothing is restored. The safety backup is skipped when the database doesn't exist yet. It's safest to close the game and server first.
+
+The restore screen also has an **Aime card ID** box (ticked by default). When it is ticked and a `.aime.txt` was saved with the backup, it is put back as `DEVICE\aime.txt`. If a different `aime.txt` is already there, the TUI replaces it without asking and keeps the old one as `aime_backup_<date>_<time>_before_restore.aime.txt` in the `backups` folder. Untick the box to leave `aime.txt` alone.
 
 The screen stays still while a backup or restore runs, then shows the result or the error from the MariaDB tool.
 

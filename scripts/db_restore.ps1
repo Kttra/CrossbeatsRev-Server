@@ -11,6 +11,9 @@
 # data to aime_backup_<date>_<time>_before_restore.sql in the backups folder (skipped when the database does not
 # exist yet, or with -SkipSafetyBackup). If that safety backup fails, nothing is restored.
 # The "aime" database user must already exist (see the README).
+# If a file named like the backup but ending in .aime.txt sits next to it (db_backup.ps1 and the TUI save one),
+# it is your aime card ID: it is put back as DEVICE\aime.txt after the restore. If a different aime.txt is already
+# there, it asks first and keeps the current one in the backups folder. Use -SkipAimeFile to leave aime.txt alone.
 # You will be asked for the MariaDB password of -User (default: root).
 # If the client is not found automatically, point -MariaDbBin at MariaDB's "bin" folder.
 param(
@@ -18,12 +21,21 @@ param(
     [string]$User = 'root',
     [string]$DbHost = '127.0.0.1',
     [string]$MariaDbBin,
-    [switch]$SkipSafetyBackup
+    [switch]$SkipSafetyBackup,
+    [switch]$SkipAimeFile
 )
 
 $ErrorActionPreference = 'Stop'
-$backupDir = Join-Path (Split-Path $PSScriptRoot -Parent) 'backups'
+$gameDir = Split-Path $PSScriptRoot -Parent
+$backupDir = Join-Path $gameDir 'backups'
+$aimeFile = Join-Path $gameDir 'DEVICE\aime.txt'
 $database = 'aime'
+
+# aime_backup_x.sql -> aime_backup_x.aime.txt
+function Get-AimeBackupPath([string]$sqlFile) {
+    if ($sqlFile -match '\.sql$') { return ($sqlFile -replace '\.sql$', '.aime.txt') }
+    return "$sqlFile.aime.txt"
+}
 
 # Find a MariaDB client tool. Each tool can have more than one name (newer installs use
 # mariadb-dump / mariadb, older or some Windows installs only have mysqldump / mysql).
@@ -118,3 +130,43 @@ finally {
     Remove-Item Env:\MYSQL_PWD -ErrorAction SilentlyContinue
 }
 Write-Host 'Restore complete.'
+
+# ---- aime card ID (DEVICE\aime.txt) saved with the backup ----------------------------
+if (-not $SkipAimeFile) {
+    $aimeSaved = Get-AimeBackupPath $File
+
+    if (Test-Path $aimeSaved) {
+        $current = if (Test-Path $aimeFile) { "$(Get-Content $aimeFile -Raw)".Trim() } else { $null }
+        $saved = "$(Get-Content $aimeSaved -Raw)".Trim()
+
+        if ($null -ne $current -and $current -eq $saved) {
+            Write-Host 'DEVICE\aime.txt already matches the backup.'
+        }
+        else {
+            $replace = $true
+            if ($null -ne $current) {
+                Write-Host 'DEVICE\aime.txt is different from the one saved with this backup.'
+                $replace = (Read-Host 'Type YES to replace it with the saved one (the current one is kept in the backups folder)') -eq 'YES'
+            }
+
+            if ($replace) {
+                New-Item -ItemType Directory -Force -Path (Split-Path $aimeFile -Parent) | Out-Null
+                if ($null -ne $current) {
+                    $keep = Join-Path $backupDir ("aime_backup_{0}_before_restore.aime.txt" -f (Get-Date -Format 'yyyyMMdd_HHmmss'))
+                    New-Item -ItemType Directory -Force -Path $backupDir | Out-Null
+                    Copy-Item $aimeFile $keep
+                    Write-Host "Kept the current aime.txt as $keep"
+                }
+                Copy-Item $aimeSaved $aimeFile -Force
+                Write-Host 'Restored DEVICE\aime.txt from the backup.'
+            }
+            else {
+                Write-Host 'Left DEVICE\aime.txt as it is.'
+            }
+        }
+    }
+    elseif (-not (Test-Path $aimeFile)) {
+        Write-Host 'Note: no aime card ID was saved with this backup, and DEVICE\aime.txt does not exist.'
+        Write-Host 'Copy your old DEVICE\aime.txt into the DEVICE folder, or you will start as a new user.'
+    }
+}

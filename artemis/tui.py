@@ -235,6 +235,73 @@ def _backup_label(file: str) -> str:
     st = os.stat(file)
     return f"{path.basename(file)}  |  {max(1, st.st_size // 1024)} KB  |  {datetime.fromtimestamp(st.st_mtime):%Y-%m-%d %H:%M}"
 
+# The aime card ID (DEVICE\aime.txt) is what ties a player to their data, so it is saved and restored together
+# with the database. A backup aime_backup_<date>_<time>.sql gets aime_backup_<date>_<time>.aime.txt next to it.
+
+def _aime_file() -> str:
+    """DEVICE\\aime.txt in the game folder (next to artemis and scripts)."""
+    here = path.dirname(path.abspath(__file__))
+    return path.join(path.dirname(here), "DEVICE", "aime.txt")
+
+def _aime_backup_path(sql_file: str) -> str:
+    base, ext = path.splitext(sql_file)
+    return (base if ext.lower() == ".sql" else sql_file) + ".aime.txt"
+
+def _read_text(file: str) -> Optional[str]:
+    try:
+        with open(file, "r", encoding="utf-8", errors="replace") as f:
+            return f.read().strip()
+    except OSError:
+        return None
+
+def _backup_aime(sql_file: str) -> Tuple[Optional[str], Optional[str]]:
+    """Copies DEVICE\\aime.txt next to a database backup. Returns (error message or None, path of the copy).
+    Both are None when there is no aime.txt to save."""
+    src = _aime_file()
+    if not path.isfile(src):
+        return None, None
+
+    dst = _aime_backup_path(sql_file)
+    try:
+        shutil.copyfile(src, dst)
+    except OSError as e:
+        return f"Could not save aime.txt: {e}", None
+    return None, dst
+
+def _restore_aime(sql_file: str) -> str:
+    """Puts the aime.txt that was saved with a database backup back into DEVICE. A different aime.txt that is
+    already there is kept first as aime_backup_<date>_<time>_before_restore.aime.txt in the backups folder.
+    Returns a line for the status box (blank when there is nothing to say)."""
+    src = _aime_backup_path(sql_file)
+    dst = _aime_file()
+
+    if not path.isfile(src):
+        if path.isfile(dst):
+            return ""
+        return ("No aime.txt was saved with this backup, and DEVICE\\aime.txt does not exist. Copy your old "
+                "DEVICE\\aime.txt into the DEVICE folder, or you will start as a new user.")
+
+    saved = _read_text(src)
+    if saved is None:
+        return f"Could not read {src}"
+
+    current = _read_text(dst) if path.isfile(dst) else None
+    if current == saved:
+        return "DEVICE\\aime.txt already matches the backup."
+
+    note = ""
+    try:
+        os.makedirs(path.dirname(dst), exist_ok=True)
+        if current is not None:
+            keep = path.join(_backup_dir(), datetime.now().strftime("aime_backup_%Y%m%d_%H%M%S_before_restore.aime.txt"))
+            os.makedirs(_backup_dir(), exist_ok=True)
+            shutil.copyfile(dst, keep)
+            note = f" The previous one was saved to {keep}"
+        shutil.copyfile(src, dst)
+    except OSError as e:
+        return f"Could not restore aime.txt: {e}"
+    return f"Restored DEVICE\\aime.txt from the backup.{note}"
+
 def _find_db_tool(names: List[str], bin_dir: str = "") -> Optional[str]:
     """Finds a MariaDB client tool. Newer installs have mariadb-dump / mariadb, older ones mysqldump / mysql.
     Looks in bin_dir when given, otherwise on PATH and then in the default MariaDB / MySQL install folders."""
@@ -406,6 +473,75 @@ def _read_db_fields(form: dict) -> dict:
         'bindir': (form.get("bindir") or "").strip(),
     }
 
+class _ScrollBarFix:
+    """Makes the scroll bar of a list usable with the mouse.
+
+    asciimatics moves the view when the scroll bar is clicked, but on the next redraw it pulls the view back so
+    the selected row stays visible, which undoes the click. So clicking the scroll bar also moves the selection
+    into the new view. The position maths also leaves out the title row, so the last rows can be reached."""
+    __slots__ = ()
+
+    def _visible_rows(self) -> int:
+        return max(1, self._h - (1 if getattr(self, "_titles", None) else 0))
+
+    def _get_pos(self):
+        visible = self._visible_rows()
+        if len(self._options) <= visible:
+            return 0
+        return self._start_line / (len(self._options) - visible)
+
+    def _set_pos(self, pos):
+        visible = self._visible_rows()
+        total = len(self._options)
+        if total <= visible:
+            return
+
+        self._start_line = int(round(min(1, max(0, pos)) * (total - visible)))
+
+        # Keep the selected row inside the new view (use value so on_change still fires)
+        line = min(max(self._line, self._start_line), self._start_line + visible - 1)
+        if line != self._line:
+            self._line = line
+            self.value = self._options[line][1]
+
+class ScrollListBox(_ScrollBarFix, ListBox):
+    pass
+
+class ScrollMultiColumnListBox(_ScrollBarFix, MultiColumnListBox):
+    pass
+
+class EscFrame(Frame):
+    """A Frame that goes back to `back_scene` when Esc is pressed, even while a text box or list has focus."""
+    back_scene: Optional[str] = None
+
+    def _escape(self):
+        if self.back_scene:
+            raise NextScene(self.back_scene)
+
+    def process_event(self, event):
+        if isinstance(event, KeyboardEvent) and event.key_code == Screen.KEY_ESCAPE:
+            self._escape()
+        return super(EscFrame, self).process_event(event)
+
+class CenteredButton(Button):
+    """A Button whose text is centered across the whole width of its column (a plain Button is not)."""
+    def set_layout(self, x, y, offset, w, h):
+        super(CenteredButton, self).set_layout(x, y, offset, w, h)
+        # Remember the raw column position so the centering does not depend on how Button places itself
+        self._col_x = x + offset
+        self._col_w = w - offset
+
+    def update(self, frame_no):
+        try:
+            self._draw_label()
+            colour, attr, background = self._pick_colours("button")
+            text = str(self._text)  # asciimatics already wraps the label in "< >"
+            x = self._col_x + max(0, (self._col_w - len(text)) // 2)
+            self._frame.canvas.print_at(text, x, self._y, colour, attr, background)
+        except AttributeError:
+            # Different asciimatics internals: fall back to the normal (left aligned) button
+            super(CenteredButton, self).update(frame_no)
+
 class MainView(Frame):
     def __init__(self, screen: Screen):
         super(MainView, self).__init__(
@@ -419,14 +555,14 @@ class MainView(Frame):
 
         layout = Layout([100], True)
         self.add_layout(layout)
-        layout.add_widget(Button("User Management", self._user_mgmt))
-        layout.add_widget(Button("Card Management", self._card_mgmt))
-        layout.add_widget(Button("Arcade Management", self._arcade_mgmt))
-        layout.add_widget(Button("Machine Management", self._machine_mgmt))
-        layout.add_widget(Button("Song List", self._songs))
-        layout.add_widget(Button("Backup Database", self._backup))
-        layout.add_widget(Button("Restore Database", self._restore))
-        layout.add_widget(Button("Quit", self._quit))
+        layout.add_widget(CenteredButton("User Management", self._user_mgmt))
+        layout.add_widget(CenteredButton("Card Management", self._card_mgmt))
+        layout.add_widget(CenteredButton("Arcade Management", self._arcade_mgmt))
+        layout.add_widget(CenteredButton("Machine Management", self._machine_mgmt))
+        layout.add_widget(CenteredButton("Song List", self._songs))
+        layout.add_widget(CenteredButton("Backup Database", self._backup))
+        layout.add_widget(CenteredButton("Restore Database", self._restore))
+        layout.add_widget(CenteredButton("Quit", self._quit))
         
         self.fix()
     
@@ -462,7 +598,8 @@ class MainView(Frame):
     def _quit():
         raise StopApplication("User pressed quit")
 
-class ManageUserView(Frame):
+class ManageUserView(EscFrame):
+    back_scene = "Main"
     def __init__(self, screen: Screen):
         super(ManageUserView, self).__init__(
             screen,
@@ -554,7 +691,8 @@ class ManageUserView(Frame):
         self.save()
         raise NextScene("Main")
 
-class ManageCardView(Frame):
+class ManageCardView(EscFrame):
+    back_scene = "Main"
     def __init__(self, screen: Screen):
         super(ManageCardView, self).__init__(
             screen,
@@ -610,7 +748,8 @@ class ManageCardView(Frame):
         self.save()
         raise NextScene("Main")
 
-class CreateUserView(Frame):
+class CreateUserView(EscFrame):
+    back_scene = "User Management"
     def __init__(self, screen: Screen):
         super(CreateUserView, self).__init__(
             screen,
@@ -685,7 +824,10 @@ class CreateUserView(Frame):
         self.find_widget('status').value = state.last_err
         raise NextScene("User Management")
 
-class SearchResultsView(Frame):
+class SearchResultsView(EscFrame):
+    def _escape(self):
+        self._cancel()  # goes back to whichever lookup the results came from
+
     def __init__(self, screen: Screen):
         super(SearchResultsView, self).__init__(
             screen,
@@ -788,7 +930,8 @@ class SearchResultsView(Frame):
         self.save()
         raise NextScene("Main")
 
-class LookupUserView(Frame):
+class LookupUserView(EscFrame):
+    back_scene = "User Management"
     def __init__(self, screen):
         super(LookupUserView, self).__init__(
             screen,
@@ -885,7 +1028,8 @@ class LookupUserView(Frame):
         self.find_widget('status').value = state.last_err
         raise NextScene("User Management")
 
-class EditUserView(Frame):
+class EditUserView(EscFrame):
+    back_scene = "User Management"
     def __init__(self, screen):
         super(EditUserView, self).__init__(
             screen,
@@ -969,7 +1113,8 @@ class EditUserView(Frame):
         self.find_widget('status').value = state.last_err
         raise NextScene("User Management")
 
-class DeleteUserView(Frame):
+class DeleteUserView(EscFrame):
+    back_scene = "User Management"
     def __init__(self, screen):
         super(DeleteUserView, self).__init__(
             screen,
@@ -1019,19 +1164,15 @@ class PlayerScoresView(Frame):
             on_load=self._redraw
         )
 
-        layout2 = Layout([1, 1, 1, 1])
-        self.add_layout(layout2)
-        layout2.add_widget(Button("Back", self._back), 3)
-
     def _redraw(self):
-        self._layouts = [self._layouts[0]]
+        self._layouts = []
         layout = Layout([100], fill_frame=True)
         self.add_layout(layout)
 
         rows = loop.run_until_complete(self._load_rows())
         layout.add_widget(Label(f"Best scores for {state.selected_user} ({len(rows)} songs)"))
         layout.add_widget(Divider())
-        layout.add_widget(MultiColumnListBox(
+        layout.add_widget(ScrollMultiColumnListBox(
             Widget.FILL_FRAME,
             ["35%", ">6", ">10", 0],
             [(r, i) for i, r in enumerate(rows)] if rows else [(["No scores recorded for this user", "", "", ""], 0)],
@@ -1039,6 +1180,10 @@ class PlayerScoresView(Frame):
             name="rows",
             add_scroll_bar=True
         ))
+
+        buttons = Layout([1, 1, 1, 1])
+        self.add_layout(buttons)
+        buttons.add_widget(Button("Back", self._back), 3)
 
         self.fix()
 
@@ -1086,19 +1231,15 @@ class SongListView(Frame):
             on_load=self._redraw
         )
 
-        layout2 = Layout([1, 1, 1, 1])
-        self.add_layout(layout2)
-        layout2.add_widget(Button("Back", self._back), 3)
-
     def _redraw(self):
-        self._layouts = [self._layouts[0]]
+        self._layouts = []
         layout = Layout([100], fill_frame=True)
         self.add_layout(layout)
 
         rows = loop.run_until_complete(self._load_rows())
         layout.add_widget(Label(f"Imported songs ({len(rows)})"))
         layout.add_widget(Divider())
-        layout.add_widget(MultiColumnListBox(
+        layout.add_widget(ScrollMultiColumnListBox(
             Widget.FILL_FRAME,
             [9, "35%", "30%", 0],
             [(r, i) for i, r in enumerate(rows)] if rows else [(["No songs imported yet, see the README (python read.py ...)", "", "", ""], 0)],
@@ -1106,6 +1247,10 @@ class SongListView(Frame):
             name="rows",
             add_scroll_bar=True
         ))
+
+        buttons = Layout([1, 1, 1, 1])
+        self.add_layout(buttons)
+        buttons.add_widget(Button("Back", self._back), 3)
 
         self.fix()
 
@@ -1126,7 +1271,8 @@ class SongListView(Frame):
     def _back(self):
         raise NextScene("Main")
 
-class ManageArcadeView(Frame):
+class ManageArcadeView(EscFrame):
+    back_scene = "Main"
     def __init__(self, screen: Screen):
         super(ManageArcadeView, self).__init__(
             screen,
@@ -1181,7 +1327,8 @@ class ManageArcadeView(Frame):
         self.save()
         raise NextScene("Main")
 
-class CreateArcadeView(Frame):
+class CreateArcadeView(EscFrame):
+    back_scene = "Arcade Management"
     def __init__(self, screen: Screen):
         super(CreateArcadeView, self).__init__(
             screen,
@@ -1244,7 +1391,8 @@ class CreateArcadeView(Frame):
         self.find_widget('status').value = state.last_err
         raise NextScene("Arcade Management")
 
-class LookupArcadeView(Frame):
+class LookupArcadeView(EscFrame):
+    back_scene = "Arcade Management"
     def __init__(self, screen):
         super(LookupArcadeView, self).__init__(
             screen,
@@ -1352,7 +1500,8 @@ class LookupArcadeView(Frame):
         self.find_widget('status').value = state.last_err
         raise NextScene("Arcade Management")
 
-class EditArcadeView(Frame):
+class EditArcadeView(EscFrame):
+    back_scene = "Arcade Management"
     def __init__(self, screen):
         super(EditArcadeView, self).__init__(
             screen,
@@ -1441,7 +1590,8 @@ class EditArcadeView(Frame):
         self.find_widget('status').value = state.last_err
         raise NextScene("Arcade Management")
 
-class DeleteArcadeView(Frame):
+class DeleteArcadeView(EscFrame):
+    back_scene = "Arcade Management"
     def __init__(self, screen):
         super(DeleteArcadeView, self).__init__(
             screen,
@@ -1482,7 +1632,8 @@ class DeleteArcadeView(Frame):
     def _cancel(self):
         raise NextScene("Arcade Management")
 
-class ManageMachineView(Frame):
+class ManageMachineView(EscFrame):
+    back_scene = "Main"
     def __init__(self, screen: Screen):
         super(ManageMachineView, self).__init__(
             screen,
@@ -1542,7 +1693,8 @@ class ManageMachineView(Frame):
         self.save()
         raise NextScene("Main")
 
-class CreateMachineView(Frame):
+class CreateMachineView(EscFrame):
+    back_scene = "Machine Management"
     def __init__(self, screen: Screen):
         super(CreateMachineView, self).__init__(
             screen,
@@ -1627,7 +1779,8 @@ class CreateMachineView(Frame):
         self.find_widget('status').value = state.last_err
         raise NextScene("Machine Management")
 
-class LookupMachineView(Frame):
+class LookupMachineView(EscFrame):
+    back_scene = "Machine Management"
     def __init__(self, screen):
         super(LookupMachineView, self).__init__(
             screen,
@@ -1721,7 +1874,8 @@ class LookupMachineView(Frame):
         self.find_widget('status').value = state.last_err
         raise NextScene("Machine Management")
 
-class EditMachineView(Frame):
+class EditMachineView(EscFrame):
+    back_scene = "Machine Management"
     def __init__(self, screen):
         super(EditMachineView, self).__init__(
             screen,
@@ -1818,7 +1972,8 @@ class EditMachineView(Frame):
         self.find_widget('status').value = state.last_err
         raise NextScene("Machine Management")
 
-class ReassignMachineView(Frame):
+class ReassignMachineView(EscFrame):
+    back_scene = "Machine Management"
     def __init__(self, screen):
         super(ReassignMachineView, self).__init__(
             screen,
@@ -1882,7 +2037,8 @@ class ReassignMachineView(Frame):
         self.find_widget('status').value = state.last_err
         raise NextScene("Machine Management")
 
-class DeleteMachineView(Frame):
+class DeleteMachineView(EscFrame):
+    back_scene = "Machine Management"
     def __init__(self, screen):
         super(DeleteMachineView, self).__init__(
             screen,
@@ -1918,7 +2074,8 @@ class DeleteMachineView(Frame):
     def _cancel(self):
         raise NextScene("Machine Management")
 
-class CreateCardView(Frame):
+class CreateCardView(EscFrame):
+    back_scene = "Card Management"
     def __init__(self, screen: Screen):
         super(CreateCardView, self).__init__(
             screen,
@@ -1999,7 +2156,8 @@ class CreateCardView(Frame):
         self.find_widget('status').value = state.last_err
         raise NextScene("Card Management")
 
-class LookupCardView(Frame):
+class LookupCardView(EscFrame):
+    back_scene = "Card Management"
     def __init__(self, screen):
         super(LookupCardView, self).__init__(
             screen,
@@ -2089,7 +2247,8 @@ class LookupCardView(Frame):
         self.find_widget('status').value = state.last_err
         raise NextScene("Card Management")
 
-class EditCardView(Frame):
+class EditCardView(EscFrame):
+    back_scene = "Card Management"
     def __init__(self, screen):
         super(EditCardView, self).__init__(
             screen,
@@ -2190,7 +2349,8 @@ class EditCardView(Frame):
         self.find_widget('status').value = state.last_err
         raise NextScene("Card Management")
 
-class DeleteCardView(Frame):
+class DeleteCardView(EscFrame):
+    back_scene = "Card Management"
     def __init__(self, screen):
         super(DeleteCardView, self).__init__(
             screen,
@@ -2226,7 +2386,8 @@ class DeleteCardView(Frame):
     def _cancel(self):
         raise NextScene("Card Management")
 
-class BackupView(Frame):
+class BackupView(EscFrame):
+    back_scene = "Main"
     def __init__(self, screen):
         super(BackupView, self).__init__(
             screen,
@@ -2251,7 +2412,7 @@ class BackupView(Frame):
 
         layout3 = Layout([100])
         self.add_layout(layout3)
-        layout3.add_widget(TextBox(4, name="status", as_string=True, line_wrap=True, readonly=True))
+        layout3.add_widget(TextBox(6, name="status", as_string=True, line_wrap=True, readonly=True))
 
         layout2 = Layout([1, 1, 1, 1])
         self.add_layout(layout2)
@@ -2271,12 +2432,21 @@ class BackupView(Frame):
             self.find_widget('status').value = err
             return
 
-        self.find_widget('status').value = f"Backup complete ({max(1, path.getsize(file) // 1024)} KB):\n{file}"
+        msg = f"Backup complete ({max(1, path.getsize(file) // 1024)} KB):\n{file}"
+        aime_err, aime_file = _backup_aime(file)
+        if aime_err:
+            msg += f"\n{aime_err}"
+        elif aime_file:
+            msg += f"\nAlso saved your aime card ID:\n{aime_file}"
+        else:
+            msg += "\nNo DEVICE\\aime.txt found, so no aime card ID was saved."
+        self.find_widget('status').value = msg
 
     def _back(self):
         raise NextScene("Main")
 
-class RestoreView(Frame):
+class RestoreView(EscFrame):
+    back_scene = "Main"
     def __init__(self, screen):
         super(RestoreView, self).__init__(
             screen,
@@ -2292,12 +2462,14 @@ class RestoreView(Frame):
         self.add_layout(layout)
         layout.add_widget(Label("This OVERWRITES the tables in the database with the backup you pick."))
         layout.add_widget(Label("Backups (newest first):"))
-        layout.add_widget(ListBox(Widget.FILL_FRAME, [("", "")], name="selfile", add_scroll_bar=True))
+        self._backup_items: List[Tuple[str, str]] = []   # (label, file) without the check mark
+        self._marking = False
+        layout.add_widget(ScrollListBox(Widget.FILL_FRAME, [("", "")], name="selfile", add_scroll_bar=True, on_change=self._mark_selected))
 
         layout4 = Layout([100])
         self.add_layout(layout4)
         layout4.add_widget(Text("Other file:", "file"))
-        layout4.add_widget(Label("Other file = full path, or a file name in the backup folder. Blank = the backup picked above."))
+        layout4.add_widget(Label("Other file = full path, or file name. Otherwise, select above file."))
         layout4.add_widget(Divider())
 
         _add_db_fields(self)
@@ -2305,8 +2477,9 @@ class RestoreView(Frame):
         layout5 = Layout([100])
         self.add_layout(layout5)
         layout5.add_widget(CheckBox("save the current data first (recommended)", "Safety backup:", "safety"))
+        layout5.add_widget(CheckBox("put back the aime.txt saved with the backup (recommended)", "Aime card ID:", "aime"))
         layout5.add_widget(Text("Type YES:", "confirm"))
-        layout5.add_widget(TextBox(4, name="status", as_string=True, line_wrap=True, readonly=True))
+        layout5.add_widget(TextBox(5, name="status", as_string=True, line_wrap=True, readonly=True))
 
         layout2 = Layout([1, 1, 1, 1])
         self.add_layout(layout2)
@@ -2320,15 +2493,30 @@ class RestoreView(Frame):
         self.find_widget('file').value = ""
         self.find_widget('confirm').value = ""
         self.find_widget('safety').value = True
+        self.find_widget('aime').value = True
 
         backups = _list_backups()
         box = self.find_widget('selfile')
+        self._backup_items = [(_backup_label(p), p) for p in backups]
         if backups:
-            box.options = [(_backup_label(p), p) for p in backups]
+            box.options = list(self._backup_items)
             box.value = backups[0]
+            self._mark_selected()
         else:
             box.options = [(f"No aime_backup*.sql files found in {_backup_dir()}", "")]
             box.value = ""
+
+    def _mark_selected(self):
+        """Puts a check mark to the left of the selected backup and blank space to the left of the others."""
+        if self._marking or not self._backup_items:
+            return
+        box = self.find_widget('selfile')
+        current = box.value
+        self._marking = True
+        try:
+            box.options = [(("\u2713 " if file == current else "  ") + label, file) for label, file in self._backup_items]
+        finally:
+            self._marking = False
 
     def _ok(self):
         self.save()
@@ -2363,7 +2551,8 @@ class RestoreView(Frame):
         state.clear_machine()
 
         self.find_widget('confirm').value = ""
-        status.value = f"Restore complete:\n{file}{saved}"
+        aime_msg = _restore_aime(file) if self.data.get("aime") else ""
+        status.value = f"Restore complete:\n{file}{saved}" + (f"\n{aime_msg}" if aime_msg else "")
 
     def _back(self):
         raise NextScene("Main")

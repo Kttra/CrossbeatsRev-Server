@@ -7,18 +7,29 @@
 #
 # Writes aime_backup_<date>_<time>.sql into the "backups" folder in the game folder (next to "scripts"),
 # or to -File (a relative name goes in the backups folder too). The folder is created if needed.
+# It also copies DEVICE\aime.txt (your aime card ID, which is what ties you to your data) next to the
+# backup as aime_backup_<date>_<time>.aime.txt. Use -SkipAimeFile to leave that out.
 # You will be asked for the MariaDB password of -User (default: root).
 # If the dump tool is not found automatically, point -MariaDbBin at MariaDB's "bin" folder.
 param(
     [string]$File,
     [string]$User = 'root',
     [string]$DbHost = '127.0.0.1',
-    [string]$MariaDbBin
+    [string]$MariaDbBin,
+    [switch]$SkipAimeFile
 )
 
 $ErrorActionPreference = 'Stop'
-$backupDir = Join-Path (Split-Path $PSScriptRoot -Parent) 'backups'
+$gameDir = Split-Path $PSScriptRoot -Parent
+$backupDir = Join-Path $gameDir 'backups'
+$aimeFile = Join-Path $gameDir 'DEVICE\aime.txt'
 $database = 'aime'
+
+# aime_backup_x.sql -> aime_backup_x.aime.txt
+function Get-AimeBackupPath([string]$sqlFile) {
+    if ($sqlFile -match '\.sql$') { return ($sqlFile -replace '\.sql$', '.aime.txt') }
+    return "$sqlFile.aime.txt"
+}
 
 # Find a MariaDB client tool. Each tool can have more than one name (newer installs use
 # mariadb-dump / mariadb, older or some Windows installs only have mysqldump / mysql).
@@ -78,3 +89,14 @@ if ($LASTEXITCODE -ne 0) {
     throw "The dump failed (exit code $LASTEXITCODE)."
 }
 Write-Host "Done: $File"
+
+if (-not $SkipAimeFile) {
+    if (Test-Path $aimeFile) {
+        $aimeCopy = Get-AimeBackupPath $File
+        Copy-Item $aimeFile $aimeCopy -Force
+        Write-Host "Also saved your aime card ID: $aimeCopy"
+    }
+    else {
+        Write-Host "Note: $aimeFile was not found, so no aime card ID was saved with this backup."
+    }
+}
