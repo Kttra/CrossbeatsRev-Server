@@ -61,7 +61,7 @@ aimedb:
   listen_address: ""
   loglevel: "info"
   port: 22345
-  key: ""
+  key: "Copyright(C)SEGA"
   id_secret: ""
   id_lifetime_seconds: 86400
 

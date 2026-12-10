@@ -60,11 +60,9 @@ GRANT Alter,Create,Delete,Drop,Index,Insert,References,Select,Update ON aime.* T
     - Put in the aimedb key (YOU DO NOT GENERATE THIS KEY, FIND IT SOMEWHERE).
     - Set your hostname to be whatever hostname or IP address games can reach your server at (many games reject localhost and 127.0.0.1).
     - Optional: generate base64-encoded secrets for aimedb and frontend using something like `openssl rand -base64 64`. It is advised to make all secrets different.
-    - See [config.md](docs/config.md) for a full list of options.
-- edit `idz.yaml`
-    - If you don't plan on anyone using your server to play Initial D Zero, it is best to disable it to cut down on console spam on boot.
-- Edit other game yamls
-    - Add keys, set hostnames, ports, etc. Specific settings will depend on the game. See [game_specific_info](docs/game_specific_info.md).
+    - See [config.md](config.md) for a full list of options.
+- Edit `cxb.yaml` if needed
+    - The settings for crossbeats REV. are in this file. See [game_specific_info](game_specific_info.md).
 
 ## Create Database Tables
 - `python dbutils.py create`

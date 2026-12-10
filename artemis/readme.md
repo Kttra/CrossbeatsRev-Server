@@ -1,109 +1,11 @@
 # ARTEMiS
-A network service emulator for games running SEGA'S ALL.NET service, and similar.
+A network service emulator for SEGA's ALL.NET service, support crossbeats rev only.
 
 # Supported games
-Games listed below have been tested and confirmed working. Only game versions older then the version currently active in arcades, or games versions that have not recieved a major update in over one year, are supported.
-
-+ Card Maker
-    + 1.30
-    + 1.35
-
-+ CHUNITHM CHINA
-    + NEW
-    + 2024 (NEW)
-    + 2024 (LUMINOUS)
-
-+ CHUNITHM INTL
-    + SUPERSTAR
-    + SUPERSTAR PLUS
-    + NEW
-    + NEW PLUS
-    + SUN
-    + SUN PLUS
-    + LUMINOUS
-    + LUMINOUS PLUS
-
-+ CHUNITHM JP
-    + AIR
-    + AIR PLUS
-    + AMAZON
-    + AMAZON PLUS
-    + CRYSTAL
-    + CRYSTAL PLUS
-    + PARADISE
-    + PARADISE LOST
-    + NEW
-    + NEW PLUS
-    + SUN
-    + SUN PLUS
-    + LUMINOUS
-    + LUMINOUS PLUS
-    + VERSE
-    + X-VERSE
-
 + crossbeats REV.
     + Crossbeats REV.
     + Crossbeats REV. SUNRiSE S1
     + Crossbeats REV. SUNRiSE S2 + omnimix
-
-+ Hatsune Miku: Project DIVA Arcade
-    + Future Tone Arcade - All versions
-
-+ Initial D THE ARCADE
-    + Season 2
-
-+ maimai DX CHINA
-    + DX (Muji)
-    + 2021 (Muji)
-    + 2022 (Muji)
-    + 2023 (FESTiVAL)
-    + 2024 (BUDDiES)
-
-+ maimai DX INTL
-    + DX
-    + DX Plus
-    + Splash
-    + Splash Plus
-    + UNiVERSE
-    + UNiVERSE PLUS
-    + FESTiVAL
-    + FESTiVAL PLUS
-    + BUDDiES
-    + BUDDiES PLUS
-    + PRiSM
-    
-+ maimai DX
-    + DX
-    + DX Plus
-    + Splash
-    + Splash Plus
-    + UNiVERSE
-    + UNiVERSE PLUS
-    + FESTiVAL
-    + FESTiVAL PLUS
-    + BUDDiES
-    + BUDDiES PLUS
-    + PRiSM
-    + PRiSM PLUS
-
-+ O.N.G.E.K.I.
-    + SUMMER
-    + SUMMER PLUS
-    + R.E.D.
-    + R.E.D. PLUS
-    + bright
-    + bright MEMORY
-    + bright MEMORY Act.3
-
-+ POKKÉN TOURNAMENT
-    + Final Online
-
-+ Sword Art Online Arcade
-    + Final (Single player only)
-
-+ WACCA
-    + Lily R
-    + Reverse
 
 ## Requirements
 - python 3 (tested working with 3.9 and 3.10, other versions YMMV)
@@ -115,7 +17,7 @@ Games listed below have been tested and confirmed working. Only game versions ol
 Follow the platform-specific guides for [windows](docs/INSTALL_WINDOWS.md), [linux (Debian 12 or Rasperry Pi OS recomended, but anything works)](docs/INSTALL_LINUX.md) or [docker](docs/INSTALL_DOCKER.md) to setup and run the server.
 
 ## Game specific information
-Read [Games specific info](docs/game_specific_info.md) for all supported games, importer settings, configuration option and database upgrades.
+Read [Games specific info](docs/game_specific_info.md) for crossbeats REV. importer settings, configuration options and database upgrades.
 
 ## Production guide
 See the [production guide](docs/prod.md) for running a production server.

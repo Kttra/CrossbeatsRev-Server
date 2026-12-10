@@ -8,11 +8,11 @@
 #include <stdlib.h>
 #include <time.h>
 
-#include "aimeio/aimeio.h"
+#include "util/env.h"
 
 #include "util/crc.h"
 #include "util/dprintf.h"
-#include "util/env.h"
+#include <shlwapi.h>
 
 struct aime_io_config {
     wchar_t aime_path[MAX_PATH];
@@ -20,6 +20,7 @@ struct aime_io_config {
     bool felica_gen;
     bool aime_gen;
     uint8_t vk_scan;
+    wchar_t base_dir[MAX_PATH];
 };
 
 static struct aime_io_config aime_io_cfg;
@@ -54,6 +55,16 @@ static void aime_io_config_read(
     assert(cfg != NULL);
     assert(filename != NULL);
 
+    // Determine base directory of the ini file
+    wchar_t full_ini_path[MAX_PATH];
+    GetFullPathNameW(filename, MAX_PATH, full_ini_path, NULL);
+    dprintf("AimeIO DLL: config path %S (full path %S, exists=%d)\n",
+            filename,
+            full_ini_path,
+            (int) (GetFileAttributesW(full_ini_path) != INVALID_FILE_ATTRIBUTES));
+    PathRemoveFileSpecW(full_ini_path);
+    wcscpy_s(cfg->base_dir, _countof(cfg->base_dir), full_ini_path);
+
     GetPrivateProfileStringW(
             L"aime",
             L"aimePath",
@@ -61,6 +72,10 @@ static void aime_io_config_read(
             cfg->aime_path,
             _countof(cfg->aime_path),
             filename);
+
+    dprintf("AimeIO DLL: aimePath = %S, base_dir = %S\n",
+            cfg->aime_path,
+            cfg->base_dir);
 
     GetPrivateProfileStringW(
             L"aime",
@@ -79,7 +94,7 @@ static void aime_io_config_read(
     cfg->aime_gen = GetPrivateProfileIntW(
             L"aime",
             L"aimeGen",
-            1,
+            0,
             filename);
 
     cfg->vk_scan = GetPrivateProfileIntW(
@@ -100,11 +115,20 @@ static HRESULT aime_io_read_id_file(
     int byte;
     int r;
 
-    f = _wfopen(path, L"r");
+    wchar_t full_path[MAX_PATH];
+    if (PathIsRelativeW(path)) {
+        PathCombineW(full_path, aime_io_cfg.base_dir, path);
+    } else {
+        wcscpy_s(full_path, _countof(full_path), path);
+    }
+    dprintf("AimeIO DLL: attempting to open %S (full path %S)\n", path, full_path);
+    f = _wfopen(full_path, L"r");
 
     if (f == NULL) {
         return S_FALSE;
     }
+
+    dprintf("AimeIO DLL: opened %S successfully\n", full_path);
 
     memset(bytes, 0, nbytes);
 
@@ -155,7 +179,13 @@ static HRESULT aime_io_generate_felica(
     /* FeliCa IDm values should have a 0 in their high nibble. I think. */
     bytes[0] &= 0x0F;
 
-    f = _wfopen(path, L"w");
+    wchar_t full_path[MAX_PATH];
+    if (PathIsRelativeW(path)) {
+        PathCombineW(full_path, aime_io_cfg.base_dir, path);
+    } else {
+        wcscpy_s(full_path, _countof(full_path), path);
+    }
+    f = _wfopen(full_path, L"w");
 
     if (f == NULL) {
         dprintf("AimeIO DLL: %S: fopen failed: %i\n", path, (int) errno);
@@ -196,7 +226,13 @@ static HRESULT aime_io_generate_aime(
         }
     } while (bytes[0] >> 4 == 3);
 
-    f = _wfopen(path, L"w");
+    wchar_t full_path[MAX_PATH];
+    if (PathIsRelativeW(path)) {
+        PathCombineW(full_path, aime_io_cfg.base_dir, path);
+    } else {
+        wcscpy_s(full_path, _countof(full_path), path);
+    }
+    f = _wfopen(full_path, L"w");
 
     if (f == NULL) {
         dprintf("AimeIO DLL: %S: fopen failed: %i\n", path, (int) errno);

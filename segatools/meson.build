@@ -55,30 +55,6 @@ endif
 if get_option('log_all') or get_option('log_nfc')
     add_project_arguments('-DLOG_NFC', language: 'c')
 endif
-if get_option('log_all') or get_option('log_carol_control_bd')
-    add_project_arguments('-DLOG_CAROL_CONTROL_BD', language: 'c')
-endif
-if get_option('log_all') or get_option('log_carol_led_bd')
-    add_project_arguments('-DLOG_CAROL_LED_BD', language: 'c')
-endif
-if get_option('log_all') or get_option('log_carol_touch')
-    add_project_arguments('-DLOG_CAROL_TOUCH', language: 'c')
-endif
-if get_option('log_all') or get_option('log_mai2_touch')
-    add_project_arguments('-DLOG_MAI2_TOUCH', language: 'c')
-endif
-if get_option('log_all') or get_option('log_chuni_slider')
-    add_project_arguments('-DLOG_CHUNI_SLIDER', language: 'c')
-endif
-if get_option('log_all') or get_option('log_chusan_slider')
-    add_project_arguments('-DLOG_CHUSAN_SLIDER', language: 'c')
-endif
-if get_option('log_all') or get_option('log_diva_slider')
-    add_project_arguments('-DLOG_DIVA_SLIDER', language: 'c')
-endif
-if get_option('log_all') or get_option('log_mercury_slider')
-    add_project_arguments('-DLOG_MERCURY_SLIDER', language: 'c')
-endif
 if get_option('log_all') or get_option('log_clock')
     add_project_arguments('-DLOG_CLOCK', language: 'c')
 endif
@@ -103,37 +79,8 @@ subdir('platform')
 subdir('util')
 
 subdir('gfxhook')
-subdir('unityhook')
 
 subdir('aimeio')
-subdir('chuniio')
-subdir('divaio')
-subdir('carolio')
-subdir('idzio')
-subdir('idacio')
-subdir('swdcio')
-subdir('mu3io')
-subdir('mai2io')
-subdir('cmio')
-subdir('mercuryio')
 subdir('cxbio')
-subdir('tokyoio')
-subdir('fgoio')
-subdir('kemonoio')
 
-subdir('chunihook')
-subdir('divahook')
-subdir('carolhook')
-subdir('idzhook')
-subdir('idachook')
-subdir('swdchook')
-subdir('minihook')
-subdir('chusanhook')
-subdir('mu3hook')
-subdir('mai2hook')
-subdir('cmhook')
-subdir('mercuryhook')
 subdir('cxbhook')
-subdir('tokyohook')
-subdir('fgohook')
-subdir('kemonohook')

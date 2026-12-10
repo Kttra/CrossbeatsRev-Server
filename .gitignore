@@ -11,6 +11,8 @@ __pycache__/
 build/
 develop-eggs/
 dist/
+!segatools/dist/
+segatools/dist/cxb/resource/segatools.ini
 downloads/
 eggs/
 .eggs/
@@ -221,3 +223,12 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Database backups (contain user data)
+/backups/
+aime_backup*.sql
+*.bak_ip
+*.bak_setup
+
+# Release output (make_release.ps1)
+release/

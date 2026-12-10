@@ -197,7 +197,7 @@ database:
 
 ### Use importer on remote Windows system
 
-Follow the [windows](docs/INSTALL_WINDOWS.md) guide for installing python dependencies, download the ARTEMiS source.
+Follow the [windows](INSTALL_WINDOWS.md) guide for installing python dependencies, download the ARTEMiS source.
 
 - Edit core.yaml and insert it into config catalog:
 

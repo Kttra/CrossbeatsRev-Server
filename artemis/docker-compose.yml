@@ -14,7 +14,7 @@ services:
       CFG_CORE_DATABASE_HOST: ma.db
       CFG_CORE_MEMCACHED_HOSTNAME: ma.memcached
       CFG_CORE_AIMEDB_KEY: <INSERT AIMEDB KEY HERE>
-      CFG_CHUNI_SERVER_LOGLEVEL: debug
+      CFG_CXB_SERVER_LOGLEVEL: debug
     
     ##Note: comment 80 and 8443 when you plan to use with nginx
     ports:
