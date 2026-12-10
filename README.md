@@ -145,11 +145,12 @@ On your main computer, use the script, the command or the [TUI](#artemis-tui). A
 powershell -ExecutionPolicy Bypass -File scripts\db_backup.ps1
 ```
 
-It asks for the MariaDB root password and writes `aime_backup_<date>_<time>.sql` into the `backups` folder in the game folder (created if needed). Add `-File name.sql` to choose a different file name. If it says it can't find MariaDB, add `-MariaDbBin "C:\path\to\MariaDB\bin"` (the folder that contains `mariadb-dump.exe`). The restore script takes the same option.
+It asks for the MariaDB root password and writes `aime_backup_<date>_<time>.sql` into the `backups` folder in the game folder (created if needed). Add `-File name.sql` to choose a different file name. If it says it can't find MariaDB, add `-MariaDbBin "C:\Program Files\MariaDB 13.0\bin"` (the folder that contains `mariadb-dump.exe`). The restore script takes the same option.
 
 **Command** (in Command Prompt):
 
 ```bat
+cd C:\Program Files\MariaDB 13.0\bin
 mariadb-dump -h 127.0.0.1 -u root -p --single-transaction --routines --triggers --events --default-character-set=utf8mb4 --databases aime --result-file=aime_backup.sql
 ```
 
@@ -188,9 +189,10 @@ powershell -ExecutionPolicy Bypass -File scripts\db_restore.ps1
 
 This uses `aime_backup*.sql` in the `backups` folder (or pass `-File name.sql`) and asks you to type `YES` before it overwrites the `aime` database. Before restoring, it saves the current data to `aime_backup_<date>_<time>_before_restore.sql` in the `backups` folder, and if that fails nothing is restored. Add `-SkipSafetyBackup` to skip this step. The safety backup is also skipped when the `aime` database doesn't exist yet, as on a new computer.
 
-**Command** (in Command Prompt, not PowerShell):
+**Command** (in Command Prompt, if you want to manually restore instead of using the existing scripts):
 
 ```bat
+cd C:\Program Files\MariaDB 13.0\bin
 mariadb -u root -p < aime_backup.sql
 ```
 
