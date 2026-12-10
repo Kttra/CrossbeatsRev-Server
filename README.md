@@ -62,9 +62,9 @@ pip install -r requirements.txt
 python -m pip install starlette==0.52.1
 ```
 
-### 3. Create the database and configure ARTEMiS
+### 3. Create the database
 
-Open the MariaDB client, log in as root, and run the following, replacing `<password>` with a password you choose (be sure to remember it):
+Open the MariaDB client, log in as root, and run the following, replacing `<password>` with a password you choose (be sure to remember it, the next step asks for it):
 
 ```sql
 CREATE USER 'aime'@'localhost' IDENTIFIED BY '<password>';
@@ -72,29 +72,28 @@ CREATE DATABASE aime;
 GRANT Alter,Create,Delete,Drop,Index,Insert,References,Select,Update ON aime.* TO 'aime'@'localhost';
 ```
 
-Then edit `artemis\config\core.yaml`:
+### 4. Configure ARTEMiS and segatools
 
-* `database` → `password`: the password you chose above.
-* `server` → `hostname`: your PC's LAN IP (step 4 can write this for you).
+Both config files need your server PC's LAN IP (`127.0.0.1` and `localhost` are rejected), and ARTEMiS's `config\core.yaml` also needs the database password you chose in step 3. Run `scripts\setup_configs.bat` to set all of this. It auto-detects the IP and asks you to confirm it, then asks for the database password (typed hidden; press Enter to leave it unchanged):
 
-Finally, create the tables and import the song data (from the `artemis` folder, with the venv active):
+```bat
+scripts\setup_configs.bat                :: asks for the IP (auto-detected) and the database password
+scripts\setup_configs.bat 192.168.1.50   :: uses the IP you give it
+scripts\setup_configs.bat -DryRun        :: shows the changes without writing anything
+```
+
+It updates `segatools.ini` (`[dns]` `default` and `title`) and `artemis\config\core.yaml` (`server` → `listen_address` and `hostname`, `database` → `password`). Backups of the changed files are saved as `.bak_setup`, and the password is never printed. You can also edit these values by hand instead.
+
+### 5. Create the tables and import the songs
+
+From the `artemis` folder, with the venv active:
 
 ```bat
 python dbutils.py create
 python read.py --game SDCA --version 2 --binfolder titles/cxb/data
 ```
 
-### 4. Set your IP address
-
-Both `segatools.ini` (`[dns]` `default` and `title`) and ARTEMiS's `config\core.yaml` need your server PC's LAN IP (`127.0.0.1` and `localhost` are rejected). `set_ip` writes it into both (backups are saved as `.bak_ip`). Either change them manually or run `scripts\set_ip.bat`:
-
-```bat
-scripts\set_ip.bat                :: auto-detects this PC's LAN IP and asks you to confirm
-scripts\set_ip.bat 192.168.1.50   :: uses the IP you give it
-scripts\set_ip.bat -DryRun        :: shows the changes without writing anything
-```
-
-### 5. Launch
+### 6. Launch
 
 Run `crossbeats_sunrise.bat` from the game folder. It starts ARTEMiS in its own window, waits 4 seconds, then injects `cxbhook.dll` into the game exe. If ARTEMiS is already running (something is listening on its aimedb port, set by `ARTEMIS_PORT` at the top of the script, 22345 by default), it skips that and launches the game straight away. The exe name is set by `GAME_EXE` at the top of the script (`Rev_v11_patched.exe` by default), so edit it there if you use a different exe.
 
@@ -106,7 +105,7 @@ To run the server on its own, from the `artemis` folder:
 python index.py
 ```
 
-### 6. Add songs (Optional)
+### 7. Add songs (Optional)
 
 Song files are located in `Mount\Option` inside of the game folder which means you may have a different version that contains less or more songs. It is possible to manually edit the song list through `..\artemis\titles\cxb\data\rss2\MusicArchiveList-NonOmni.csv` or `..\artemis\titles\cxb\data\rss2\MusicArchiveList.csv`. If you ever edit the song list, run the below commands in powershell to normalise line endings and trailing commas:
 
@@ -215,7 +214,7 @@ The **game folder** is the folder that contains the game exe. After extracting t
 | Item | What it is | Source in this repository |
 | ---- | ---------- | ------------------------- |
 | `artemis\` | The ARTEMiS server. `config\` is a default copy of `example_config`; `cert\` holds the stock certificates | [`artemis/`](artemis/) |
-| `scripts\` | Helper scripts for the IP address and database backups (see the table below) | [`scripts/`](scripts/) |
+| `scripts\` | Helper scripts for setting up the configs and database backups (see the table below) | [`scripts/`](scripts/) |
 | `crossbeats_sunrise.bat` | Run this to play: starts ARTEMiS (unless it's already running), then launches the game. It lives in the game folder itself, not in `scripts` | [`scripts/crossbeats_sunrise.bat`](scripts/crossbeats_sunrise.bat) |
 | `segatools.ini` | Segatools config: borderless mode, key bindings, paths relative to the game folder | [`segatools/dist/cxb/segatools.ini`](segatools/dist/cxb/segatools.ini) |
 | `Rev_v11_patched.exe` | The patched game exe, see [Features](#features). Launched by `crossbeats_sunrise.bat` | [`scripts/`](scripts/) |
@@ -227,7 +226,7 @@ The helper scripts, all in `scripts\`:
 
 | File | Purpose |
 | ---- | ------- |
-| [`set_ip.bat`](scripts/set_ip.bat) / [`set_ip.ps1`](scripts/set_ip.ps1) | Writes your PC's LAN IP into `segatools.ini` and ARTEMiS's `config/core.yaml` (run the `.bat`, it calls the `.ps1`) |
+| [`setup_configs.bat`](scripts/setup_configs.bat) / [`setup_configs.ps1`](scripts/setup_configs.ps1) | Writes your PC's LAN IP into `segatools.ini` and ARTEMiS's `config/core.yaml`, and the database password into `core.yaml` (run the `.bat`, it calls the `.ps1`) |
 | [`db_backup.ps1`](scripts/db_backup.ps1) | Backs up the ARTEMiS database (see [Database maintenance](#database-maintenance)) |
 | [`db_restore.ps1`](scripts/db_restore.ps1) | Restores the ARTEMiS database from a backup |
 
@@ -278,7 +277,7 @@ python tui.py
 | Card Management | Create, look up, edit (user, access code, memo, locked / banned) and delete cards. Access codes are 20 digits |
 | Arcade Management | Create, look up, edit and delete arcades |
 | Machine Management | Create, look up, edit, reassign to another arcade and delete machines |
-| Song List | The imported songs with artist and chart levels. It is empty until the songs are imported (setup step 3) |
+| Song List | The imported songs with artist and chart levels. It is empty until the songs are imported (setup step 5) |
 | Backup Database | Save the `aime` database to a `.sql` file |
 | Restore Database | Load a `.sql` backup back into the `aime` database |
 

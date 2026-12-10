@@ -18,7 +18,7 @@
 #
 # What goes into the full zip (the layout of the game folder):
 #   artemis\            the server, with a default config\ made from example_config
-#   scripts\            set_ip.bat/.ps1, db_backup.ps1, db_restore.ps1
+#   scripts\            setup_configs.bat/.ps1, db_backup.ps1, db_restore.ps1
 #   DEVICE\             ca.crt, billing.pub
 #   crossbeats_sunrise.bat, segatools.ini, inject.exe, cxbhook.dll, Rev_v11_patched.exe,
 #   CommIo.dll, CommIo.dll.orig
@@ -56,8 +56,8 @@ $required = @(
     (Join-Path $artemis 'index.py'),
     (Join-Path $artemis 'example_config\core.yaml'),
     (Join-Path $scripts 'crossbeats_sunrise.bat'),
-    (Join-Path $scripts 'set_ip.bat'),
-    (Join-Path $scripts 'set_ip.ps1'),
+    (Join-Path $scripts 'setup_configs.bat'),
+    (Join-Path $scripts 'setup_configs.ps1'),
     (Join-Path $scripts 'db_backup.ps1'),
     (Join-Path $scripts 'db_restore.ps1'),
     (Join-Path $segaDist 'segatools.ini'),
@@ -108,7 +108,7 @@ $scriptsDst = Join-Path $staging 'scripts'
 New-Item -ItemType Directory -Force -Path $scriptsDst | Out-Null
 $notInScripts = @('crossbeats_sunrise.bat', 'Rev_v11_patched.exe', 'CommIo.dll', 'CommIo.dll.orig')   # these go in the game folder itself
 Get-ChildItem $scripts -File |
-    Where-Object { $_.Name -notin $notInScripts -and $_.Name -notlike 'aime_backup*.sql' -and $_.Name -notlike '*.bak_ip' } |
+    Where-Object { $_.Name -notin $notInScripts -and $_.Name -notlike 'aime_backup*.sql' -and $_.Name -notlike '*.bak*' } |
     Copy-Item -Destination $scriptsDst
 
 # ---- game folder files -------------------------------------------------------------
