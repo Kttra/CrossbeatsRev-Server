@@ -178,10 +178,16 @@ static const struct hook_symbol gfx_hooks[] = {
  *   thread suspends all other threads of the process (except the window's UI
  *   thread, so the window stays responsive) and resumes them when focus
  *   returns. Pausing only starts once the game has been in the foreground at
- *   least once, so it can't freeze during startup.
+ *   least once, and not until GFX_PAUSE_DELAY_MS after the window is created,
+ *   so it can't freeze during startup.
  */
 
 #define GFX_MAX_PAUSED_THREADS 256
+
+/* Don't start pausing until this long after the game window is created, so a
+   focus change during startup (while the game is still loading and talking to
+   the server) can't freeze it. */
+#define GFX_PAUSE_DELAY_MS 50000
 
 static HWND gfx_main_hwnd;
 static WNDPROC gfx_orig_wndproc;
@@ -284,14 +290,28 @@ static DWORD WINAPI gfx_focus_watcher(LPVOID param)
 {
     DWORD ui_tid;
     DWORD self;
+    DWORD start_tick;
     bool seen_active = false;
+    bool armed = false;
 
     (void) param;
 
     ui_tid = GetWindowThreadProcessId(gfx_main_hwnd, NULL);
     self = GetCurrentThreadId();
+    start_tick = GetTickCount();
 
     for (;;) {
+        if (!armed) {
+            if (GetTickCount() - start_tick < GFX_PAUSE_DELAY_MS) {
+                Sleep(50);
+
+                continue;
+            }
+
+            armed = true;
+            dprintf("Gfx: Startup delay over, focus pausing is now active\n");
+        }
+
         if (gfx_process_is_foreground()) {
             seen_active = true;
 

@@ -1,12 +1,15 @@
 # make_release.ps1 - bundle everything into release zips that users can extract into their game folder.
 #
-# Before running this, build segatools once (cd segatools; .\docker-build.bat). This script
-# takes inject.exe, cxbhook.dll and the DEVICE files from segatools\build\zip\cxb, and segatools.ini
-# from segatools\dist\cxb (the file the segatools build packages, so edit it there).
+# Segatools is built with Docker first (the same thing segatools\docker-build.bat does, but without its
+# "pause" at the end), so Docker Desktop must be running. This script then takes inject.exe,
+# cxbhook.dll and the DEVICE files from segatools\build\zip\cxb, and segatools.ini from
+# segatools\dist\cxb (the file the segatools build packages, so edit it there). Add
+# -SkipSegatoolsBuild to skip the Docker build and use the existing output in segatools\build.
 #
 # Usage (or run make_release.bat, which asks for the version and then runs this script):
 #   powershell -ExecutionPolicy Bypass -File make_release.ps1
 #   powershell -ExecutionPolicy Bypass -File make_release.ps1 -Version 1.0.0     (writes crossbeats-rev-server-v1.0.0.zip and crossbeats-rev-server-v1.0.0-update.zip)
+#   powershell -ExecutionPolicy Bypass -File make_release.ps1 -Version 1.0.0 -SkipSegatoolsBuild
 #
 # Output (two zips, in the release folder):
 #   crossbeats-rev-server-v<Version>.zip         full package, for new installs
@@ -29,6 +32,7 @@
 param(
     [string]$Version,
     [string]$OutDir,
+    [switch]$SkipSegatoolsBuild,
     [switch]$KeepStaging
 )
 
@@ -50,6 +54,28 @@ $artemis = Join-Path $repo 'artemis'
 $scripts = Join-Path $repo 'scripts'
 $built   = Join-Path $repo 'segatools\build\zip\cxb'
 $segaDist = Join-Path $repo 'segatools\dist\cxb'
+
+# ---- build segatools (Docker) -------------------------------------------------------
+if ($SkipSegatoolsBuild) {
+    Write-Host 'Skipping the segatools build (-SkipSegatoolsBuild), using the existing output in segatools\build.'
+} else {
+    if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
+        throw 'docker was not found. Install and start Docker Desktop, or run with -SkipSegatoolsBuild to use the existing segatools build.'
+    }
+    $segatoolsDir = Join-Path $repo 'segatools'
+    $dockerImage = 'djhackers/segatools-build:latest'
+    Write-Host 'Building segatools (Docker)...'
+    Push-Location $segatoolsDir
+    try {
+        docker build . -t $dockerImage
+        if ($LASTEXITCODE -ne 0) { throw "docker build failed (exit code $LASTEXITCODE)." }
+        docker run --rm -v "${segatoolsDir}:/segatools" --name segatools-build $dockerImage
+        if ($LASTEXITCODE -ne 0) { throw "The segatools build failed (exit code $LASTEXITCODE)." }
+    } finally {
+        Pop-Location
+    }
+    Write-Host 'segatools build finished.'
+}
 
 # ---- check that everything we need exists ---------------------------------------
 $required = @(
@@ -75,7 +101,7 @@ $required = @(
 $missing = $required | Where-Object { -not (Test-Path $_) }
 if ($missing) {
     $list = ($missing | ForEach-Object { "  $_" }) -join "`n"
-    throw "Missing files:`n$list`n`nIf the segatools files are missing, build segatools first (cd segatools; .\docker-build.bat)."
+    throw "Missing files:`n$list`n`nIf the segatools files are missing, run without -SkipSegatoolsBuild so segatools gets built (needs Docker)."
 }
 
 # ---- start from a clean staging folder -------------------------------------------

@@ -137,26 +137,26 @@ $lines=([IO.File]::ReadAllText($p) -split "\r?\n") | Where-Object { $_.Trim() -n
 
 ### Backup Data
 
-On your main computer, use the script, the command or the [TUI](#artemis-tui). All three do the same thing.
+On your main computer, there are three ways to back up the database: the script (Method 1), the command (Method 2) or the [TUI](#artemis-tui) (Method 3). All three do the same thing.
 
-**Script:** run [`scripts/db_backup.ps1`](scripts/db_backup.ps1) from the game folder:
+**Method 1: Script.** Run [`scripts/db_backup.ps1`](scripts/db_backup.ps1) from the game folder:
 
 ```bat
 powershell -ExecutionPolicy Bypass -File scripts\db_backup.ps1
 ```
 
-It asks for the MariaDB root password and writes `aime_backup_<date>_<time>.sql` into the `backups` folder in the game folder (created if needed). Add `-File name.sql` to choose a different file name. If it says it can't find MariaDB, add `-MariaDbBin "C:\Program Files\MariaDB 13.0\bin"` (the folder that contains `mariadb-dump.exe`). The restore script takes the same option.
+It asks for the MariaDB root password and writes `aime_backup_<date>_<time>.sql` into the `backups` folder in the game folder (created if needed). Add `-File name.sql` to choose a different file name. If it says it can't find MariaDB, add `-MariaDbBin "C:\Program Files\MariaDB 13.1\bin"` (the folder that contains `mariadb-dump.exe`). The restore script takes the same option.
 
-**Command** (in Command Prompt):
+**Method 2: Command** (in Command Prompt):
 
 ```bat
-cd C:\Program Files\MariaDB 13.0\bin
+cd C:\Program Files\MariaDB 13.1\bin
 mariadb-dump -h 127.0.0.1 -u root -p --single-transaction --routines --triggers --events --default-character-set=utf8mb4 --databases aime --result-file=aime_backup.sql
 ```
 
-**TUI:** run `python tui.py` from the `artemis` folder and choose **Backup Database** (see [ARTEMiS TUI](#artemis-tui)). It writes the same `aime_backup_<date>_<time>.sql` file into the `backups` folder.
+**Method 3: TUI.** Run `python tui.py` from the `artemis` folder and choose **Backup Database** (see [ARTEMiS TUI](#artemis-tui)). It writes the same `aime_backup_<date>_<time>.sql` file into the `backups` folder.
 
-On some installs the programs are named `mysqldump` and `mysql` instead of `mariadb-dump` and `mariadb`. Use whichever exists in MariaDB's `bin` folder (for example `C:\Program Files\MariaDB 13.0\bin`). The scripts and the TUI try both names.
+On some installs the programs are named `mysqldump` and `mysql` instead of `mariadb-dump` and `mariadb`. Use whichever exists in MariaDB's `bin` folder (for example `C:\Program Files\MariaDB 13.1\bin`). The scripts and the TUI try both names.
 
 Keep backups private, since they contain user data.
 
@@ -179,9 +179,9 @@ CREATE USER 'aime'@'localhost' IDENTIFIED BY '<password>';
 GRANT Alter,Create,Delete,Drop,Index,Insert,References,Select,Update ON aime.* TO 'aime'@'localhost';
 ```
 
-Then restore the backup, using the script, the command or the [TUI](#artemis-tui). All three do the same thing.
+Then restore the backup using one of three methods: the script (Method 1), the command (Method 2) or the [TUI](#artemis-tui) (Method 3). All three do the same thing.
 
-**Script:** put the `.sql` file in the `backups` folder (in the game folder, next to `scripts`) and run [`scripts/db_restore.ps1`](scripts/db_restore.ps1) from the game folder:
+**Method 1: Script.** Put the `.sql` file in the `backups` folder (in the game folder, next to `scripts`) and run [`scripts/db_restore.ps1`](scripts/db_restore.ps1) from the game folder:
 
 ```bat
 powershell -ExecutionPolicy Bypass -File scripts\db_restore.ps1
@@ -189,14 +189,14 @@ powershell -ExecutionPolicy Bypass -File scripts\db_restore.ps1
 
 This uses `aime_backup*.sql` in the `backups` folder (or pass `-File name.sql`) and asks you to type `YES` before it overwrites the `aime` database. Before restoring, it saves the current data to `aime_backup_<date>_<time>_before_restore.sql` in the `backups` folder, and if that fails nothing is restored. Add `-SkipSafetyBackup` to skip this step. The safety backup is also skipped when the `aime` database doesn't exist yet, as on a new computer.
 
-**Command** (in Command Prompt, if you want to manually restore instead of using the existing scripts):
+**Method 2: Command** (in Command Prompt, if you want to manually restore instead of using the existing scripts):
 
 ```bat
-cd C:\Program Files\MariaDB 13.0\bin
+cd C:\Program Files\MariaDB 13.1\bin
 mariadb -u root -p < aime_backup.sql
 ```
 
-**TUI:** run `python tui.py` from the `artemis` folder, choose **Restore Database**, pick a backup from the list (or type a file name), enter the MariaDB root password and type `YES` to confirm (see [ARTEMiS TUI](#artemis-tui)).
+**Method 3: TUI.** Run `python tui.py` from the `artemis` folder, choose **Restore Database**, pick a backup from the list (or type a file name), enter the MariaDB root password and type `YES` to confirm (see [ARTEMiS TUI](#artemis-tui)).
 
 ### Connect and inspect
 
@@ -317,24 +317,25 @@ The screen stays still while a backup or restore runs, then shows the result or 
 <details>
 <summary>Click to show release instructions (for maintainers)</summary>
 
-The release zip is meant to be extracted straight into a user's game folder. A script builds it.
+The release zips are meant to be extracted straight into a user's game folder. One script builds both of them, including segatools.
 
-1. Build segatools (needs Docker):
+**Before you start**
 
-   ```bat
-   cd segatools
-   .\docker-build.bat
-   ```
+* Docker Desktop must be installed and running (the script builds segatools in Docker).
+* `scripts\Rev_v11_patched.exe` must be the exe you want to ship.
+* `segatools\dist\cxb\segatools.ini` is shipped exactly as it is in the repository, so check that it has the defaults you want (users change the IP with `scripts\config_setup.bat`). Don't edit the copy in `segatools\build`, it is overwritten by the build.
 
-   This produces `segatools\build\zip\cxb\` with `inject.exe`, `cxbhook.dll` and the `DEVICE` files.
+**Build the release**
 
-2. Make sure `scripts\Rev_v11_patched.exe` is the exe you want to ship, then run this from the repository root:
+1. From the repository root, run:
 
    ```bat
    make_release.bat
    ```
 
-   It asks for a version, for example `1.0.0`, and names the files `crossbeats-rev-server-v1.0.0.zip` and `crossbeats-rev-server-v1.0.0-update.zip`. Leave it blank to get `crossbeats-rev-server.zip` and `crossbeats-rev-server-update.zip`. To skip the prompt, run `powershell -ExecutionPolicy Bypass -File make_release.ps1 -Version 1.0.0` instead.
+   It asks for a version, for example `1.0.0`, and names the files `crossbeats-rev-server-v1.0.0.zip` and `crossbeats-rev-server-v1.0.0-update.zip`. Leave it blank to get `crossbeats-rev-server.zip` and `crossbeats-rev-server-update.zip`.
+
+2. The script first builds segatools with Docker (the first run is slow because it has to build the Docker image), which produces `segatools\build\zip\cxb\` with `inject.exe`, `cxbhook.dll` and the `DEVICE` files. Then it packages everything. It stops with an error if the build fails or a needed file is missing.
 
 3. Two zips are written to the `release` folder. Upload both to the releases page:
 
@@ -342,6 +343,23 @@ The release zip is meant to be extracted straight into a user's game folder. A s
    | --- | --- | -------- |
    | `crossbeats-rev-server-v<version>.zip` | New installs | Everything |
    | `crossbeats-rev-server-v<version>-update.zip` | People who already have working configs | The same, without `artemis\config\core.yaml` and `segatools.ini`, so extracting it over an existing install doesn't change those configs |
+
+**Options**
+
+Extra arguments to `make_release.bat` are passed on to `make_release.ps1`. To skip the version prompt, run the script directly:
+
+```bat
+powershell -ExecutionPolicy Bypass -File make_release.ps1 -Version 1.0.0
+```
+
+| Option | What it does |
+| ------ | ------------ |
+| `-Version <x.y.z>` | Sets the version used in the zip names (a leading `v` is accepted) |
+| `-SkipSegatoolsBuild` | Skips the Docker build and uses the existing output in `segatools\build`. Handy when only artemis or the scripts changed, but don't use it after changing anything in `segatools\` |
+| `-OutDir <folder>` | Writes the zips to this folder instead of `release` |
+| `-KeepStaging` | Keeps the `release\staging` folder (the unzipped bundle) so you can inspect it |
+
+To build segatools on its own without making a release, run `.\docker-build.bat` from the `segatools` folder.
 
 The full zip contains, at its top level:
 

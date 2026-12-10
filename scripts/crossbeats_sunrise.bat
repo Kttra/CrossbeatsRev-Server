@@ -8,6 +8,9 @@ set "ARTEMIS_PORT=22345"
 
 pushd "%~dp0"
 
+rem The game changes its working directory to resource\, so tell segatools exactly where the ini is.
+set "SEGATOOLS_CONFIG_PATH=%~dp0segatools.ini"
+
 netstat -an -p tcp | findstr /R /C:":%ARTEMIS_PORT% .*:0 " >nul
 if errorlevel 1 (
     echo Starting ARTEMiS...
