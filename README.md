@@ -97,6 +97,8 @@ python read.py --game SDCA --version 2 --binfolder titles/cxb/data
 
 Run `crossbeats_sunrise.bat` from the game folder. It starts ARTEMiS in its own window, waits 4 seconds, then injects `cxbhook.dll` into the game exe. If ARTEMiS is already running (something is listening on its aimedb port, set by `ARTEMIS_PORT` at the top of the script, 22345 by default), it skips that and launches the game straight away. The exe name is set by `GAME_EXE` at the top of the script (`Rev_v11_patched.exe` by default), so edit it there if you use a different exe.
 
+**Creating a user:** after the game loads, hold `Enter` to scan the virtual aime card and create a user. [This demo video](media/aime-user-creation-demo.mp4) shows the process. The first time, a random card ID is generated and saved to `DEVICE\aime.txt`. Your user is tied to that ID, so it persists as long as that file is there and the ID in it doesn't change (see [The DEVICE folder](#the-device-folder)).
+
 If the game can't connect, allow inbound TCP 80, 8443, and 22345 in Windows Firewall. Also try checking your IP LAN address and make sure it is correct for `segatools.ini` and ARTEMiS's `core.yaml`.
 
 To run the server on its own, from the `artemis` folder:
@@ -240,7 +242,7 @@ Segatools reads its emulated hardware files from the `DEVICE` folder in the game
 | ---- | -------- | ----- |
 | `ca.crt` | Yes | Billing certificate, from [`segatools/pki/ca.crt`](segatools/pki/ca.crt). |
 | `billing.pub` | Yes | Billing public key, from [`segatools/pki/billing.pub`](segatools/pki/billing.pub). It must match the private key ARTEMiS uses for billing (`artemis/cert/billing.key`), so don't change one without the other. |
-| `aime.txt` | No | A text file with your 20-digit Aime card ID. If it's missing, segatools generates a random ID. Create the file to keep the same profile between runs. |
+| `aime.txt` | No | Your 20-digit Aime card ID. Segatools generates a random one and saves it here the first time, and your user stays the same as long as this file is there and the ID in it doesn't change. Back it up to keep your user, or create it yourself to use a specific ID. |
 | `eeprom.bin`, `sram.bin` | No | Created automatically as blank files on first run. |
 
 ### Setting up without the release zip
