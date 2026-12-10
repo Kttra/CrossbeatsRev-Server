@@ -82,7 +82,7 @@ GRANT Alter,Create,Delete,Drop,Index,Insert,References,Select,Update ON aime.* T
 
 ### 4. Configure ARTEMiS and segatools
 
-Both config files need your server PC's LAN IP (`127.0.0.1` and `localhost` are rejected), and ARTEMiS's `config\core.yaml` also needs the database password you chose in step 3. Run `scripts\config_setup.bat` to set all of this. It auto-detects the IP and asks you to confirm it, then asks for the database password (typed hidden; press Enter to leave it unchanged):
+Both config files need your server PC's LAN IP (`127.0.0.1` and `localhost` are rejected), and ARTEMiS's `config\core.yaml` also needs the database password you chose in step 3. Run `scripts\config_setup.bat` to set all of this. It auto-detects the IP and asks you to confirm it, then asks for the database password (press Enter to leave it unchanged):
 
 ```bat
 scripts\config_setup.bat                :: asks for the IP (auto-detected) and the database password
@@ -90,11 +90,11 @@ scripts\config_setup.bat 192.168.1.50   :: uses the IP you give it
 scripts\config_setup.bat -DryRun        :: shows the changes without writing anything
 ```
 
-It updates `segatools.ini` (`[dns]` `default` and `title`) and `artemis\config\core.yaml` (`server` → `listen_address` and `hostname`, `database` → `password`). Backups of the changed files are saved as `.bak_setup`, and the password is never printed. You can also edit these values by hand instead.
+It updates `segatools.ini` (`[dns]` `default` and `title`) and `artemis\config\core.yaml` (`server` → `listen_address` and `hostname`, `database` → `password`). Backups of the changed files are saved as `.bak_setup`. You can also edit these values manually instead.
 
 ### 5. Create the tables and import the songs
 
-From the `artemis` folder, with the venv active:
+From the `artemis` folder, with the venv active run the below commands. Version 2 means non-omni mix version and version 3 means omni-mix version. Most likely, your game is version 2 as I have been unsuccessful in finding version 3 online.
 
 ```bat
 cd C:\cxbs\artemis
