@@ -4,16 +4,17 @@
 # takes inject.exe, cxbhook.dll and the DEVICE files from segatools\build\zip\cxb, and segatools.ini
 # from segatools\dist\cxb (the file the segatools build packages, so edit it there).
 #
-# Usage:
+# Usage (or run make_release.bat, which asks for the version and then runs this script):
 #   powershell -ExecutionPolicy Bypass -File make_release.ps1
-#   powershell -ExecutionPolicy Bypass -File make_release.ps1 -Version 1.0     (writes release-1.0.zip and release_update-1.0.zip)
+#   powershell -ExecutionPolicy Bypass -File make_release.ps1 -Version 1.0.0     (writes crossbeats-rev-server-v1.0.0.zip and crossbeats-rev-server-v1.0.0-update.zip)
 #
-# Output (two zips):
-#   release\release.zip          full package, for new installs (or release-<Version>.zip)
-#   release\release_update.zip   same contents minus artemis\config\core.yaml and segatools.ini,
-#                                so people who already have working configs can copy it over their
-#                                install without their configs being overwritten
-#                                (or release_update-<Version>.zip)
+# Output (two zips, in the release folder):
+#   crossbeats-rev-server-v<Version>.zip         full package, for new installs
+#   crossbeats-rev-server-v<Version>-update.zip  same contents minus artemis\config\core.yaml and
+#                                                segatools.ini, so people who already have working
+#                                                configs can extract it over their install without
+#                                                their configs being overwritten
+# Without -Version the names are crossbeats-rev-server.zip and crossbeats-rev-server-update.zip.
 #
 # What goes into the full zip (the layout of the game folder):
 #   artemis\            the server, with a default config\ made from example_config
@@ -35,9 +36,10 @@ $ErrorActionPreference = 'Stop'
 $repo = $PSScriptRoot
 if (-not $OutDir) { $OutDir = Join-Path $repo 'release' }
 
-$zipName = if ($Version) { "release-$Version.zip" } else { 'release.zip' }
+$baseName = if ($Version) { "crossbeats-rev-server-v$($Version.TrimStart('v', 'V'))" } else { 'crossbeats-rev-server' }
+$zipName = "$baseName.zip"
 $zipPath = Join-Path $OutDir $zipName
-$updateZipName = if ($Version) { "release_update-$Version.zip" } else { 'release_update.zip' }
+$updateZipName = "$baseName-update.zip"
 $updateZipPath = Join-Path $OutDir $updateZipName
 $staging = Join-Path $OutDir 'staging'
 

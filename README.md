@@ -39,11 +39,11 @@ A solution for running **Crossbeats Rev. Sunrise** locally, without SEGA's onlin
 <details>
 <summary>Click to show setup instructions</summary>
 
-Download `release.zip` from the releases page and **extract it into your game folder**, the folder that contains the game exe (for example `C:\cxbs`). The examples below use `C:\cxbs`, but any location works as long as you adjust the paths. Run commands from the game folder.
+Download `crossbeats-rev-server-v<version>.zip` from the releases page and **extract it into your game folder**, the folder that contains the game exe (for example `C:\cxbs`). The examples below use `C:\cxbs`, but any location works as long as you adjust the paths. Run commands from the game folder.
 
 The zip contains the ARTEMiS server (with a default `config`), `crossbeats_sunrise.bat`, the helper `scripts`, `segatools.ini`, the `DEVICE` folder, `inject.exe`, `cxbhook.dll`, the patched game exe `Rev_v11_patched.exe`, and `CommIo.dll` (with the original saved as `CommIo.dll.orig`). See [Game folder reference](#game-folder-reference) for what each file is. It does not include the game itself, Python or MariaDB. If you already have a `segatools.ini` or `core.yaml` you want to keep, back them up first because the zip replaces them.
 
-**Updating an existing install:** download `release_update.zip` instead and extract it over your game folder (choose to overwrite when asked). It has the same contents as `release.zip` except for `artemis\config\core.yaml` and `segatools.ini`, so your database password, aimedb key, IP address and key bindings are not touched. Everything else is replaced, including `CommIo.dll`. For more background on ARTEMiS itself, see the [ARTEMiS Windows install guide](artemis/docs/INSTALL_WINDOWS.md).
+**Updating an existing install:** download `crossbeats-rev-server-v<version>-update.zip` instead and extract it over your game folder (choose to overwrite when asked). It has the same contents as the full zip except for `artemis\config\core.yaml` and `segatools.ini`, so your database password, aimedb key, IP address and key bindings are not touched. Everything else is replaced, including `CommIo.dll`. For more background on ARTEMiS itself, see the [ARTEMiS Windows install guide](artemis/docs/INSTALL_WINDOWS.md).
 
 ### 1. Install prerequisites
 
@@ -210,7 +210,7 @@ DELETE FROM cxb_static_music WHERE version = 3;
 <details>
 <summary>Click to show what is in the game folder and where it comes from</summary>
 
-The **game folder** is the folder that contains the game exe. After extracting `release.zip` into it, it holds these files:
+The **game folder** is the folder that contains the game exe. After extracting the release zip into it, it holds these files:
 
 | Item | What it is | Source in this repository |
 | ---- | ---------- | ------------------------- |
@@ -316,19 +316,19 @@ The release zip is meant to be extracted straight into a user's game folder. A s
 2. Make sure `scripts\Rev_v11_patched.exe` is the exe you want to ship, then run this from the repository root:
 
    ```bat
-   powershell -ExecutionPolicy Bypass -File make_release.ps1
+   make_release.bat
    ```
 
-   Add `-Version 1.0` to name the files `release-1.0.zip` and `release_update-1.0.zip`.
+   It asks for a version, for example `1.0.0`, and names the files `crossbeats-rev-server-v1.0.0.zip` and `crossbeats-rev-server-v1.0.0-update.zip`. Leave it blank to get `crossbeats-rev-server.zip` and `crossbeats-rev-server-update.zip`. To skip the prompt, run `powershell -ExecutionPolicy Bypass -File make_release.ps1 -Version 1.0.0` instead.
 
 3. Two zips are written to the `release` folder. Upload both to the releases page:
 
    | Zip | For | Contents |
    | --- | --- | -------- |
-   | `release.zip` | New installs | Everything |
-   | `release_update.zip` | People who already have working configs | The same, without `artemis\config\core.yaml` and `segatools.ini`, so extracting it over an existing install doesn't change those configs |
+   | `crossbeats-rev-server-v<version>.zip` | New installs | Everything |
+   | `crossbeats-rev-server-v<version>-update.zip` | People who already have working configs | The same, without `artemis\config\core.yaml` and `segatools.ini`, so extracting it over an existing install doesn't change those configs |
 
-`release.zip` contains, at its top level:
+The full zip contains, at its top level:
 
 | Item | Source |
 | ---- | ------ |
@@ -340,7 +340,7 @@ The release zip is meant to be extracted straight into a user's game folder. A s
 | `segatools.ini` | `segatools\dist\cxb\segatools.ini`, the file the segatools build packages (edit it there) |
 | `README.md` | This file |
 
-`release_update.zip` has the same layout, minus `artemis\config\core.yaml` and `segatools.ini`. Its other files, including the rest of `artemis\config` if there are any, are still replaced when it is extracted.
+The update zip has the same layout, minus `artemis\config\core.yaml` and `segatools.ini`. Its other files, including the rest of `artemis\config` if there are any, are still replaced when it is extracted.
 
 The script leaves out your own `artemis\config` (database password and aimedb key), `venv`, logs, `.git` folders and Docker files. It also stops with an error if it finds a database backup (`aime_backup*`), a `.bak` file, a log or `aime.txt` anywhere in the bundle.
 
