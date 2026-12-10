@@ -95,7 +95,7 @@ python read.py --game SDCA --version 2 --binfolder titles/cxb/data
 
 ### 6. Launch
 
-Run `crossbeats_sunrise.bat` from the game folder. It starts ARTEMiS in its own window, waits 4 seconds, then injects `cxbhook.dll` into the game exe. If ARTEMiS is already running (something is listening on its aimedb port, set by `ARTEMIS_PORT` at the top of the script, 22345 by default), it skips that and launches the game straight away. The exe name is set by `GAME_EXE` at the top of the script (`Rev_v11_patched.exe` by default), so edit it there if you use a different exe.
+Run `crossbeats_sunrise.bat` from the game folder. It starts ARTEMiS in its own window, waits 4 seconds, then injects `cxbhook.dll` into the game exe. The exe name is set by `GAME_EXE` at the top of the script (`Rev_v11_patched.exe` by default), so edit it there if you use a different exe.
 
 **Creating a user:** after the game loads, hold `Enter` to scan the virtual aime card and create a user. [This demo video](media/aime-user-creation-demo.mp4) shows the process. The first time, a random card ID is generated and saved to `DEVICE\aime.txt`. Your user is tied to that ID, so it persists as long as that file is there and the ID in it doesn't change (see [The DEVICE folder](#the-device-folder)).
 
