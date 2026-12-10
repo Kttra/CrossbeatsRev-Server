@@ -97,6 +97,9 @@ It updates `segatools.ini` (`[dns]` `default` and `title`) and `artemis\config\c
 From the `artemis` folder, with the venv active:
 
 ```bat
+cd C:\cxbs\artemis
+py -3.11 -m venv venv
+venv\Scripts\activate.bat
 python dbutils.py create
 python read.py --game SDCA --version 2 --binfolder titles/cxb/data
 ```
