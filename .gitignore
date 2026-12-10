@@ -228,6 +228,7 @@ __marimo__/
 /backups/
 aime_backup*.sql
 *.bak_ip
+*.bak_setup
 
 # Release output (make_release.ps1)
 release/
