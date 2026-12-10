@@ -64,7 +64,15 @@ python -m pip install starlette==0.52.1
 
 ### 3. Create the database
 
-Open the MariaDB client, log in as root, and run the following, replacing `<password>` with a password you choose (be sure to remember it, the next step asks for it):
+Run `scripts\db_setup.bat`. It asks for the MariaDB root password (the one you set when installing MariaDB) and for a password to give the `aime` database user (be sure to remember it, the next step asks for it), then creates the `aime` database and user:
+
+```bat
+scripts\db_setup.bat
+```
+
+If it says it can't find MariaDB, run it as `scripts\db_setup.bat -MariaDbBin "C:\path\to\MariaDB\bin"` (the folder that contains `mariadb.exe`). It is safe to run again: an existing database is left as it is, and if the `aime` user already exists its password is set to the one you type.
+
+Or do it by hand: open the MariaDB client, log in as root, and run the following, replacing `<password>` with a password you choose:
 
 ```sql
 CREATE USER 'aime'@'localhost' IDENTIFIED BY '<password>';
@@ -74,12 +82,12 @@ GRANT Alter,Create,Delete,Drop,Index,Insert,References,Select,Update ON aime.* T
 
 ### 4. Configure ARTEMiS and segatools
 
-Both config files need your server PC's LAN IP (`127.0.0.1` and `localhost` are rejected), and ARTEMiS's `config\core.yaml` also needs the database password you chose in step 3. Run `scripts\setup_configs.bat` to set all of this. It auto-detects the IP and asks you to confirm it, then asks for the database password (typed hidden; press Enter to leave it unchanged):
+Both config files need your server PC's LAN IP (`127.0.0.1` and `localhost` are rejected), and ARTEMiS's `config\core.yaml` also needs the database password you chose in step 3. Run `scripts\config_setup.bat` to set all of this. It auto-detects the IP and asks you to confirm it, then asks for the database password (typed hidden; press Enter to leave it unchanged):
 
 ```bat
-scripts\setup_configs.bat                :: asks for the IP (auto-detected) and the database password
-scripts\setup_configs.bat 192.168.1.50   :: uses the IP you give it
-scripts\setup_configs.bat -DryRun        :: shows the changes without writing anything
+scripts\config_setup.bat                :: asks for the IP (auto-detected) and the database password
+scripts\config_setup.bat 192.168.1.50   :: uses the IP you give it
+scripts\config_setup.bat -DryRun        :: shows the changes without writing anything
 ```
 
 It updates `segatools.ini` (`[dns]` `default` and `title`) and `artemis\config\core.yaml` (`server` → `listen_address` and `hostname`, `database` → `password`). Backups of the changed files are saved as `.bak_setup`, and the password is never printed. You can also edit these values by hand instead.
@@ -216,7 +224,7 @@ The **game folder** is the folder that contains the game exe. After extracting t
 | Item | What it is | Source in this repository |
 | ---- | ---------- | ------------------------- |
 | `artemis\` | The ARTEMiS server. `config\` is a default copy of `example_config`; `cert\` holds the stock certificates | [`artemis/`](artemis/) |
-| `scripts\` | Helper scripts for setting up the configs and database backups (see the table below) | [`scripts/`](scripts/) |
+| `scripts\` | Helper scripts for setting up the database and configs, and for database backups (see the table below) | [`scripts/`](scripts/) |
 | `crossbeats_sunrise.bat` | Run this to play: starts ARTEMiS (unless it's already running), then launches the game. It lives in the game folder itself, not in `scripts` | [`scripts/crossbeats_sunrise.bat`](scripts/crossbeats_sunrise.bat) |
 | `segatools.ini` | Segatools config: borderless mode, key bindings, paths relative to the game folder | [`segatools/dist/cxb/segatools.ini`](segatools/dist/cxb/segatools.ini) |
 | `Rev_v11_patched.exe` | The patched game exe, see [Features](#features). Launched by `crossbeats_sunrise.bat` | [`scripts/`](scripts/) |
@@ -228,7 +236,8 @@ The helper scripts, all in `scripts\`:
 
 | File | Purpose |
 | ---- | ------- |
-| [`setup_configs.bat`](scripts/setup_configs.bat) / [`setup_configs.ps1`](scripts/setup_configs.ps1) | Writes your PC's LAN IP into `segatools.ini` and ARTEMiS's `config/core.yaml`, and the database password into `core.yaml` (run the `.bat`, it calls the `.ps1`) |
+| [`config_setup.bat`](scripts/config_setup.bat) / [`config_setup.ps1`](scripts/config_setup.ps1) | Writes your PC's LAN IP into `segatools.ini` and ARTEMiS's `config/core.yaml`, and the database password into `core.yaml` (run the `.bat`, it calls the `.ps1`) |
+| [`db_setup.bat`](scripts/db_setup.bat) / [`db_setup.ps1`](scripts/db_setup.ps1) | Creates the ARTEMiS database and its `aime` user in MariaDB (setup step 3; run the `.bat`, it calls the `.ps1`) |
 | [`db_backup.ps1`](scripts/db_backup.ps1) | Backs up the ARTEMiS database (see [Database maintenance](#database-maintenance)) |
 | [`db_restore.ps1`](scripts/db_restore.ps1) | Restores the ARTEMiS database from a backup |
 

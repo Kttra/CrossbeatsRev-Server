@@ -18,7 +18,7 @@
 #
 # What goes into the full zip (the layout of the game folder):
 #   artemis\            the server, with a default config\ made from example_config
-#   scripts\            setup_configs.bat/.ps1, db_backup.ps1, db_restore.ps1
+#   scripts\            config_setup.bat/.ps1, db_setup.bat/.ps1, db_backup.ps1, db_restore.ps1
 #   DEVICE\             ca.crt, billing.pub
 #   crossbeats_sunrise.bat, segatools.ini, inject.exe, cxbhook.dll, Rev_v11_patched.exe,
 #   CommIo.dll, CommIo.dll.orig
@@ -56,8 +56,10 @@ $required = @(
     (Join-Path $artemis 'index.py'),
     (Join-Path $artemis 'example_config\core.yaml'),
     (Join-Path $scripts 'crossbeats_sunrise.bat'),
-    (Join-Path $scripts 'setup_configs.bat'),
-    (Join-Path $scripts 'setup_configs.ps1'),
+    (Join-Path $scripts 'config_setup.bat'),
+    (Join-Path $scripts 'config_setup.ps1'),
+    (Join-Path $scripts 'db_setup.bat'),
+    (Join-Path $scripts 'db_setup.ps1'),
     (Join-Path $scripts 'db_backup.ps1'),
     (Join-Path $scripts 'db_restore.ps1'),
     (Join-Path $segaDist 'segatools.ini'),

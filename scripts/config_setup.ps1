@@ -1,12 +1,12 @@
-# setup_configs.ps1 - set up the artemis + segatools configs for this PC: the server IP address and the database password.
+# config_setup.ps1 - set up the artemis + segatools configs for this PC: the server IP address and the database password.
 # Keep this file in the scripts folder inside the game folder (for example C:\cxbs\scripts).
 # It updates segatools.ini and artemis\config\core.yaml in the game folder, one folder up:
 #   IP address         segatools.ini ([dns] default and title) and core.yaml (server listen_address and hostname)
 #   database password  core.yaml (database: password), the password of the 'aime' user you created in MariaDB
-# Usage:  powershell -ExecutionPolicy Bypass -File scripts\setup_configs.ps1                 (auto-detects this PC's LAN IP, asks to confirm, then asks for the database password)
-#         powershell -ExecutionPolicy Bypass -File scripts\setup_configs.ps1 192.168.1.50    (use a specific IP)
-#         powershell -ExecutionPolicy Bypass -File scripts\setup_configs.ps1 -DryRun         (show what would change, write nothing)
-#         powershell -ExecutionPolicy Bypass -File scripts\setup_configs.ps1 -DbPassword xyz (skip the password prompt)
+# Usage:  powershell -ExecutionPolicy Bypass -File scripts\config_setup.ps1                 (auto-detects this PC's LAN IP, asks to confirm, then asks for the database password)
+#         powershell -ExecutionPolicy Bypass -File scripts\config_setup.ps1 192.168.1.50    (use a specific IP)
+#         powershell -ExecutionPolicy Bypass -File scripts\config_setup.ps1 -DryRun         (show what would change, write nothing)
+#         powershell -ExecutionPolicy Bypass -File scripts\config_setup.ps1 -DbPassword xyz (skip the password prompt)
 param(
     [string]$NewIP,
     [string]$DbPassword,
