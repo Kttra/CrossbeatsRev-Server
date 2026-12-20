@@ -279,6 +279,10 @@ If you'd rather assemble the game folder yourself from a clone of this repositor
 
 <details>
 <summary>Click to show TUI instructions</summary>
+   
+<p align="center">
+<img width="638" height="321" alt="image" src="https://github.com/user-attachments/assets/80668db5-dc87-4f5f-8427-6971cd6dd93b" />
+</p>
 
 The TUI is a text-based admin tool for managing the server's data (users, cards, arcades, machines, songs and database backups) without writing SQL. Start it from the `artemis` folder with the venv active:
 
