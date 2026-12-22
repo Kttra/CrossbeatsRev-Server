@@ -297,15 +297,26 @@ python tui.py
 
 | Menu | What you can do |
 | ---- | --------------- |
-| User Management | Create, look up, edit (name, email, password, role) and delete users. View a user's best scores, or jump to one of their cards |
+| User Management | Create, look up, edit (name, email, password, role) and delete users. View a user's best scores and export them to CSV, or jump to one of their cards |
 | Card Management | Create, look up, edit (user, access code, memo, locked / banned) and delete cards. Access codes are 20 digits |
 | Arcade Management | Create, look up, edit and delete arcades |
 | Machine Management | Create, look up, edit, reassign to another arcade and delete machines |
-| Song List | The imported songs with artist and chart levels. It is empty until the songs are imported (setup step 5) |
+| Song List | The imported songs with artist and chart levels, with CSV export. It is empty until the songs are imported (setup step 5) |
 | Backup Database | Save the `aime` database to a `.sql` file |
 | Restore Database | Load a `.sql` backup back into the `aime` database |
 
 Lookup screens search by the field you pick, and a blank search lists everything. After you select a result, it shows at the bottom of that management screen and the Edit / Delete buttons become available. Deleting a user also deletes their cards, profile and scores, deleting an arcade also deletes its machines, and none of it can be undone.
+
+### CSV export
+
+The **Song List** and **Player Scores** screens have an **Export CSV** button. Files are written to the `exports` folder in the game folder (created if needed), and the screen shows the file name.
+
+| Screen | File | Columns |
+| ------ | ---- | ------- |
+| Song List | `songs_<date>_<time>.csv` | Code, title, artist, category and the level of each chart |
+| Player Scores | `scores_<user>_<date>_<time>.csv` | Code, song, plays, best score and the score on each chart |
+
+`<user>` is the username followed by the user ID. It starts with `None` if the account has no username.
 
 ### Backup and restore
 

@@ -230,5 +230,8 @@ aime_backup*.sql
 *.bak_ip
 *.bak_setup
 
+# CSV exports from artemis/tui.py
+/exports/
+
 # Release output (make_release.ps1)
 release/
