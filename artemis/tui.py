@@ -2,9 +2,11 @@
 from typing import Optional, List, Tuple
 import asyncio
 import argparse
+import csv
 import json
 import ipaddress
 import os
+import re
 import glob
 import shutil
 import subprocess
@@ -1180,21 +1182,27 @@ class PlayerScoresView(Frame):
             name="rows",
             add_scroll_bar=True
         ))
+        self._status = Label("")
+        layout.add_widget(self._status)
 
         buttons = Layout([1, 1, 1, 1])
         self.add_layout(buttons)
+        buttons.add_widget(Button("Export CSV", self._export), 2)
         buttons.add_widget(Button("Back", self._back), 3)
 
+        # Layouts built in on_load miss Frame.reset(), so pick their live widgets here
+        layout.reset()
+        buttons.reset()
         self.fix()
 
-    async def _load_rows(self) -> List[List[str]]:
+    async def _load_scores(self):
         if not state.selected_user.id:
             return []
 
         songs = await _load_song_info()
         scores = await data.score.get_best_scores(state.selected_user.id) or []
 
-        rows = []
+        results = []
         for sc in scores:
             d = _score_json(sc['data'])
             mcode = str(d.get('mcode') or sc['song_mcode'] or '?')
@@ -1202,13 +1210,42 @@ class PlayerScoresView(Frame):
             title = info['title'] if info and info['title'] else mcode
 
             highs = [_to_int(v) for v in _as_list(d.get('highScore'))]
-            best = max(highs) if highs else 0
-            plays = _to_int(d.get('playCount'))
-            per_chart = " ".join(f"{i}:{s}" for i, s in enumerate(highs) if s)
-            rows.append((str(title), plays, best, per_chart))
+            results.append((str(title), mcode, _to_int(d.get('playCount')), highs))
 
-        rows.sort(key=lambda r: r[0].lower())
-        return [[_cell(t), str(p), str(b), c] for t, p, b, c in rows]
+        results.sort(key=lambda r: r[0].lower())
+        return results
+
+    async def _load_rows(self) -> List[List[str]]:
+        rows = []
+        for title, _, plays, highs in await self._load_scores():
+            per_chart = " ".join(f"{i}:{s}" for i, s in enumerate(highs) if s)
+            rows.append([_cell(title), str(plays), str(max(highs, default=0)), per_chart])
+        return rows
+
+    def _export(self):
+        results = loop.run_until_complete(self._load_scores())
+        if not results:
+            self._status.text = "No scores to export"
+            return
+
+        charts = max(len(r[3]) for r in results)
+        folder = path.join(path.dirname(path.dirname(path.abspath(__file__))), "exports")
+        user = re.sub(r"[^\w-]+", "_", str(state.selected_user)).strip("_")
+        name = f"scores_{user}_{datetime.now():%Y%m%d_%H%M%S}.csv"
+        try:
+            os.makedirs(folder, exist_ok=True)
+            # utf-8-sig so Excel shows Japanese titles correctly
+            with open(path.join(folder, name), "w", newline="", encoding="utf-8-sig") as f:
+                out = csv.writer(f)
+                out.writerow(["Code", "Song", "Plays", "Best"] + [f"Chart {i} score" for i in range(charts)])
+                for title, mcode, plays, highs in results:
+                    scores = [s or "" for s in highs] + [""] * (charts - len(highs))
+                    out.writerow([mcode, title, plays, max(highs, default=0)] + scores)
+        except OSError as e:
+            self._status.text = f"Export failed: {e.strerror}"
+            return
+
+        self._status.text = f"Exported {len(results)} songs to exports{os.sep}{name}"
 
     def process_event(self, event):
         # Esc goes back, even while the list has focus
@@ -1247,11 +1284,17 @@ class SongListView(Frame):
             name="rows",
             add_scroll_bar=True
         ))
+        self._status = Label("")
+        layout.add_widget(self._status)
 
         buttons = Layout([1, 1, 1, 1])
         self.add_layout(buttons)
+        buttons.add_widget(Button("Export CSV", self._export), 2)
         buttons.add_widget(Button("Back", self._back), 3)
 
+        # Layouts built in on_load miss Frame.reset(), so pick their live widgets here
+        layout.reset()
+        buttons.reset()
         self.fix()
 
     async def _load_rows(self) -> List[List[str]]:
@@ -1261,6 +1304,29 @@ class SongListView(Frame):
             levels = "/".join(f"{lvl:g}" if lvl is not None else "-" for _, lvl in sorted(s['levels'].items()))
             rows.append([_cell(mcode), _cell(s['title'] or '-'), _cell(s['artist'] or '-'), levels])
         return rows
+
+    def _export(self):
+        songs = loop.run_until_complete(_load_song_info())
+        if not songs:
+            self._status.text = "No songs to export"
+            return
+
+        chart_ids = sorted({c for s in songs.values() for c in s['levels']})
+        folder = path.join(path.dirname(path.dirname(path.abspath(__file__))), "exports")
+        name = f"songs_{datetime.now():%Y%m%d_%H%M%S}.csv"
+        try:
+            os.makedirs(folder, exist_ok=True)
+            # utf-8-sig so Excel shows Japanese titles correctly
+            with open(path.join(folder, name), "w", newline="", encoding="utf-8-sig") as f:
+                out = csv.writer(f)
+                out.writerow(["Code", "Title", "Artist", "Category"] + [f"Chart {c} level" for c in chart_ids])
+                for mcode, s in sorted(songs.items(), key=lambda kv: str(kv[1]['title'] or kv[0]).lower()):
+                    out.writerow([mcode, s['title'], s['artist'], s['category']] + [s['levels'].get(c) for c in chart_ids])
+        except OSError as e:
+            self._status.text = f"Export failed: {e.strerror}"
+            return
+
+        self._status.text = f"Exported {len(songs)} songs to exports{os.sep}{name}"
 
     def process_event(self, event):
         # Esc goes back, even while the list has focus
