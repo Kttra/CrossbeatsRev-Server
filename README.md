@@ -20,7 +20,7 @@ A solution for running **Crossbeats Rev. Sunrise** locally, without SEGA's onlin
 * **Borderless window mode**: run the game borderless instead of being forced into fullscreen.
 * **No aime password prompt**: the 4-digit passcode keypad is skipped when logging in with an existing aime profile.
 * **Automatic content mounting**: every folder under the game's `Mount\Option` directory whose name starts with `0` (`0000`, `0001`, ... `0068`, `0100`, ...) is mounted automatically, instead of the fixed list hardcoded in the original exe. `9999` is still mounted first.
-* **Pause when not focused**: set `pauseWhenNotFocused` in the `[gfx]` section of `segatools.ini` to choose whether the game keeps rendering in the background when its window isn't selected (only activates 50 seconds after launch so the game can connect to artemis without being interrupted).
+* **Pause when not focused**: set `pauseWhenNotFocused` in the `[gfx]` section of `segatools.ini` to choose whether the game keeps rendering in the background when its window isn't selected (only activates 50 seconds after launch so the game can connect to artemis without being interrupted). Defaults to `0` (the game keeps rendering).
 * **Resolution / window size**: set `width` and `height` in the `[gfx]` section of `segatools.ini` (both must be set, the game's own 1920x1080 is used by default).
 
 ## Controls
@@ -106,7 +106,7 @@ python read.py --game SDCA --version 2 --binfolder titles/cxb/data
 
 ### 6. Launch
 
-Run `crossbeats_sunrise.bat` from the game folder. It starts ARTEMiS in its own window, waits 4 seconds, then injects `cxbhook.dll` into the game exe. The exe name is set by `GAME_EXE` at the top of the script (`Rev_v11_patched.exe` by default), so edit it there if you use a different exe.
+Run `crossbeats_sunrise.bat` from the game folder. It starts ARTEMiS in its own window, waits until ARTEMiS is listening on port 80 (up to 30 seconds), gives it a 5-second settle, then injects `cxbhook.dll` into the game exe. The exe name is set by `GAME_EXE` at the top of the script (`Rev_v11_patched.exe` by default), so edit it there if you use a different exe.
 
 **Creating a user:** after the game loads, hold `Enter` to scan the virtual aime card and create a user. [This demo video](media/aime-user-creation-demo.mp4) shows the process. The first time, a random card ID is generated and saved to `DEVICE\aime.txt`. Your user is tied to that ID, so it persists as long as that file is there and the ID in it doesn't change (see [The DEVICE folder](#the-device-folder)).
 
