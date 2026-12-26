@@ -39,16 +39,15 @@ A solution for running **Crossbeats Rev. Sunrise** locally, without SEGA's onlin
 <details>
 <summary>Click to show setup instructions</summary>
 
-Download `crossbeats-rev-server-v<version>.zip` from the releases page and **extract it into your game folder**, the folder that contains the game exe (for example `C:\cxbs`). The examples below use `C:\cxbs`, but any location works as long as you adjust the paths. Run commands from the game folder.
+Download `crossbeats-rev-server-v<version>.zip` from the releases page and **extract it into your game folder**, the folder that contains the game exe (for example `C:\cxbs`). The examples below use `C:\cxbs`, but any location works as long as you adjust the paths. Run commands from the game folder. Back up any `segatools.ini` or `core.yaml` you want to keep first.
 
-The zip contains the ARTEMiS server (with a default `config`), `crossbeats_sunrise.bat`, the helper `scripts`, `segatools.ini`, the `DEVICE` folder, `inject.exe`, `cxbhook.dll`, the patched game exe `Rev_v11_patched.exe`, and `CommIo.dll` (with the original saved as `CommIo.dll.orig`). See [Game folder reference](#game-folder-reference) for what each file is. It does not include the game itself, Python or MariaDB. If you already have a `segatools.ini` or `core.yaml` you want to keep, back them up first because the zip replaces them.
-
-**Updating an existing install:** download `crossbeats-rev-server-v<version>-update.zip` instead and extract it over your game folder (choose to overwrite when asked). It has the same contents as the full zip except for `artemis\config\core.yaml` and `segatools.ini`, so your database password, aimedb key, IP address and key bindings are not touched. Everything else is replaced, including `CommIo.dll`. For more background on ARTEMiS itself, see the [ARTEMiS Windows install guide](artemis/docs/INSTALL_WINDOWS.md).
+**Updating an existing install:** use `crossbeats-rev-server-v<version>-update.zip` instead, which is the same except it leaves your `artemis\config\core.yaml` and `segatools.ini` untouched. For more background on ARTEMiS itself, see the [ARTEMiS Windows install guide](artemis/docs/INSTALL_WINDOWS.md).
 
 ### 1. Install prerequisites
 
 * [Python 3.11](https://www.python.org/downloads/release/python-3119/): on that page, download **Windows installer (64-bit)** (3.11.9 is the last 3.11 release with a Windows installer). Tick **Add python.exe to PATH** on the first screen. The installer also installs the `py` launcher used in the commands below, so you don't need anything else. If `py -3.11` is later not recognized, run the installer again, choose **Modify**, and make sure **py launcher** is ticked.
 * [MariaDB](https://mariadb.org/download/): choose **Windows**, **x86_64** and the **MSI package**, then download and run it. Remember the root password you set during the install.
+* [DirectX](https://www.microsoft.com/en-US/download/details.aspx?id=35): needed for the game to play audio
 
 ### 2. Set up ARTEMiS
 
@@ -102,7 +101,7 @@ It updates `segatools.ini` (`[dns]` `default` and `title`) and `artemis\config\c
 New-NetIPAddress -InterfaceAlias "Loopback Pseudo-Interface 1" -IPAddress 192.168.50.10 -PrefixLength 24
 ```
 
-Then run `scripts\config_setup.bat 192.168.50.10` so `segatools.ini` dials that address, and ARTEMiS binds it as well. If you want to remove it, run:
+Then run `scripts\config_setup.bat 192.168.50.10` so `segatools.ini` and ARTEMiS both use that address. If you want to remove this static address, run:
 
 ```powershell
 Remove-NetIPAddress -InterfaceAlias "Loopback Pseudo-Interface 1" -IPAddress 192.168.50.10 -Confirm:$false
