@@ -22,7 +22,6 @@ $(BUILD_DIR_ZIP)/doc.zip: \
 $(BUILD_DIR_ZIP)/segatools.zip: \
 		$(BUILD_DIR_ZIP)/cxb.zip \
 		$(BUILD_DIR_ZIP)/doc.zip \
-		CHANGELOG.md \
 		README.md \
 
 	$(V)echo ... $@
