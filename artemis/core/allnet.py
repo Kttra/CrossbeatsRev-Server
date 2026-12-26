@@ -8,6 +8,7 @@ import coloredlogs
 import urllib.parse
 import math
 import random
+from contextlib import asynccontextmanager
 from typing import Dict, List, Any, Optional, Union, Final
 from logging.handlers import TimedRotatingFileHandler
 from starlette.requests import Request
@@ -1200,13 +1201,19 @@ if not access(cfg.server.log_dir, W_OK):
     exit(1)
 
 billing = BillingServlet(cfg, cfg_dir)
+
+@asynccontextmanager
+async def billing_lifespan(app: Starlette):
+    billing.startup()
+    yield
+
 app_billing = Starlette(
-    cfg.server.is_develop, 
-    [        
+    cfg.server.is_develop,
+    [
         Route("/request", billing.handle_billing_request, methods=["POST"]),
         Route("/request/", billing.handle_billing_request, methods=["POST"]),
     ],
-    on_startup=[billing.startup]
+    lifespan=billing_lifespan
 )
 
 allnet = AllnetServlet(cfg, cfg_dir)
@@ -1226,8 +1233,13 @@ if cfg.allnet.allow_online_updates:
         Route("/dl/ini/{file:str}", allnet.handle_dlorder_ini),
     ]
 
+@asynccontextmanager
+async def allnet_lifespan(app: Starlette):
+    allnet.startup()
+    yield
+
 app_allnet = Starlette(
-    cfg.server.is_develop, 
+    cfg.server.is_develop,
     route_lst,
-    on_startup=[allnet.startup]
+    lifespan=allnet_lifespan
 )

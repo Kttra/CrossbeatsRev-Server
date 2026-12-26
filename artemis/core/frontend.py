@@ -1,4 +1,5 @@
 import logging, coloredlogs
+from contextlib import asynccontextmanager
 from typing import Any, Dict, List, Union, Optional
 from starlette.requests import Request
 from starlette.routing import Route, Mount
@@ -1209,4 +1210,10 @@ if not access(cfg.server.log_dir, W_OK):
     exit(1)
 
 fe = FrontendServlet(cfg, cfg_dir)
-app = Starlette(cfg.server.is_develop, fe.get_routes(), on_startup=[fe.startup])
+
+@asynccontextmanager
+async def fe_lifespan(app: Starlette):
+    fe.startup()
+    yield
+
+app = Starlette(cfg.server.is_develop, fe.get_routes(), lifespan=fe_lifespan)

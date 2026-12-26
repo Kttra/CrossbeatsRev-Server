@@ -59,7 +59,6 @@ cd C:\cxbs\artemis
 py -3.11 -m venv venv
 venv\Scripts\activate.bat
 pip install -r requirements.txt
-python -m pip install starlette==0.52.1
 ```
 
 ### 3. Create the database
@@ -171,7 +170,6 @@ cd artemis
 py -3.11 -m venv venv
 venv\Scripts\activate.bat
 pip install -r requirements.txt
-python -m pip install starlette==0.52.1
 ```
 
 Then in the MariaDB client, replacing `<password>` with your password:
