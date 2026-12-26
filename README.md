@@ -71,13 +71,18 @@ scripts\db_setup.bat
 
 If it says it can't find MariaDB, run it as `scripts\db_setup.bat -MariaDbBin "C:\path\to\MariaDB\bin"` (the folder that contains `mariadb.exe`). It is safe to run again: an existing database is left as it is, and if the `aime` user already exists its password is set to the one you type.
 
-Or do it by hand: open the MariaDB client, log in as root, and run the following, replacing `<password>` with a password you choose:
+<details>
+<summary><b>Or do it manually:</b></summary>
+
+Open the MariaDB client, log in as root, and run the following, replacing `<password>` with a password you choose:
 
 ```sql
 CREATE USER 'aime'@'localhost' IDENTIFIED BY '<password>';
 CREATE DATABASE aime;
 GRANT Alter,Create,Delete,Drop,Index,Insert,References,Select,Update ON aime.* TO 'aime'@'localhost';
 ```
+
+</details>
 
 ### 4. Configure ARTEMiS and segatools
 
@@ -105,11 +110,10 @@ Remove-NetIPAddress -InterfaceAlias "Loopback Pseudo-Interface 1" -IPAddress 192
 
 ### 5. Create the tables and import the songs
 
-From the `artemis` folder, with the venv active run the below commands. Version 2 means non-omni mix version and version 3 means omni-mix version. Most likely, your game is version 2 as I have been unsuccessful in finding version 3 online.
+From the `artemis` folder, with the venv from step 2 still active (or re-run `venv\Scripts\activate.bat` in a new window) run the below commands. Version 2 means non-omni mix version and version 3 means omni-mix version. Most likely, your game is version 2 as I have been unsuccessful in finding version 3 online.
 
 ```bat
 cd C:\cxbs\artemis
-py -3.11 -m venv venv
 venv\Scripts\activate.bat
 python dbutils.py create
 python read.py --game SDCA --version 2 --binfolder titles/cxb/data
@@ -150,7 +154,10 @@ $lines=([IO.File]::ReadAllText($p) -split "\r?\n") | Where-Object { $_.Trim() -n
 
 On your main computer, there are three ways to back up the database: the script (Method 1), the command (Method 2) or the [TUI](#artemis-tui) (Method 3). All three do the same thing.
 
-**Method 1: Script.** Run [`scripts/db_backup.ps1`](scripts/db_backup.ps1) from the game folder:
+<details>
+<summary><b>Method 1: Script</b></summary>
+
+Run [`scripts/db_backup.ps1`](scripts/db_backup.ps1) from the game folder:
 
 ```bat
 powershell -ExecutionPolicy Bypass -File scripts\db_backup.ps1
@@ -158,14 +165,26 @@ powershell -ExecutionPolicy Bypass -File scripts\db_backup.ps1
 
 It asks for the MariaDB root password and writes `aime_backup_<date>_<time>.sql` into the `backups` folder in the game folder (created if needed). Add `-File name.sql` to choose a different file name. If it says it can't find MariaDB, add `-MariaDbBin "C:\Program Files\MariaDB 13.1\bin"` (the folder that contains `mariadb-dump.exe`). The restore script takes the same option.
 
-**Method 2: Command** (in Command Prompt):
+</details>
+
+<details>
+<summary><b>Method 2: Command</b></summary>
+
+In Command Prompt:
 
 ```bat
 cd C:\Program Files\MariaDB 13.1\bin
 mariadb-dump -h 127.0.0.1 -u root -p --single-transaction --routines --triggers --events --default-character-set=utf8mb4 --databases aime --result-file=aime_backup.sql
 ```
 
-**Method 3: TUI.** Run `python tui.py` from the `artemis` folder and choose **Backup Database** (see [ARTEMiS TUI](#artemis-tui)). It writes the same `aime_backup_<date>_<time>.sql` file into the `backups` folder.
+</details>
+
+<details>
+<summary><b>Method 3: TUI</b></summary>
+
+Run `python tui.py` from the `artemis` folder and choose **Backup Database** (see [ARTEMiS TUI](#artemis-tui)). It writes the same `aime_backup_<date>_<time>.sql` file into the `backups` folder.
+
+</details>
 
 On some installs the programs are named `mysqldump` and `mysql` instead of `mariadb-dump` and `mariadb`. Use whichever exists in MariaDB's `bin` folder (for example `C:\Program Files\MariaDB 13.1\bin`). The scripts and the TUI try both names.
 
@@ -184,16 +203,14 @@ venv\Scripts\activate.bat
 pip install -r requirements.txt
 ```
 
-Then in the MariaDB client, replacing `<password>` with your password:
-
-```sql
-CREATE USER 'aime'@'localhost' IDENTIFIED BY '<password>';
-GRANT Alter,Create,Delete,Drop,Index,Insert,References,Select,Update ON aime.* TO 'aime'@'localhost';
-```
+Then run `scripts\db_setup.bat` as in [step 3](#3-create-the-database) to create the `aime` database and user.
 
 Then restore the backup using one of three methods: the script (Method 1), the command (Method 2) or the [TUI](#artemis-tui) (Method 3). All three do the same thing.
 
-**Method 1: Script.** Put the `.sql` file in the `backups` folder (in the game folder, next to `scripts`) and run [`scripts/db_restore.ps1`](scripts/db_restore.ps1) from the game folder:
+<details>
+<summary><b>Method 1: Script</b></summary>
+
+Put the `.sql` file in the `backups` folder (in the game folder, next to `scripts`) and run [`scripts/db_restore.ps1`](scripts/db_restore.ps1) from the game folder:
 
 ```bat
 powershell -ExecutionPolicy Bypass -File scripts\db_restore.ps1
@@ -201,18 +218,30 @@ powershell -ExecutionPolicy Bypass -File scripts\db_restore.ps1
 
 This uses `aime_backup*.sql` in the `backups` folder (or pass `-File name.sql`) and asks you to type `YES` before it overwrites the `aime` database. Before restoring, it saves the current data to `aime_backup_<date>_<time>_before_restore.sql` in the `backups` folder, and if that fails nothing is restored. Add `-SkipSafetyBackup` to skip this step. The safety backup is also skipped when the `aime` database doesn't exist yet, as on a new computer.
 
-**Method 2: Command** (in Command Prompt, if you want to manually restore instead of using the existing scripts):
+</details>
+
+<details>
+<summary><b>Method 2: Command</b></summary>
+
+In Command Prompt, if you want to manually restore instead of using the existing scripts:
 
 ```bat
 cd C:\Program Files\MariaDB 13.1\bin
 mariadb -u root -p < aime_backup.sql
 ```
 
-**Method 3: TUI.** Run `python tui.py` from the `artemis` folder, choose **Restore Database**, pick a backup from the list (or type a file name), enter the MariaDB root password and type `YES` to confirm (see [ARTEMiS TUI](#artemis-tui)).
+</details>
+
+<details>
+<summary><b>Method 3: TUI</b></summary>
+
+Run `python tui.py` from the `artemis` folder, choose **Restore Database**, pick a backup from the list (or type a file name), enter the MariaDB root password and type `YES` to confirm (see [ARTEMiS TUI](#artemis-tui)).
+
+</details>
 
 **aime.txt:** if a `.aime.txt` file with the same name as the backup sits next to it (the backup script and the TUI create one), the restore puts it back as `DEVICE\aime.txt` so you log in as the same user. If a different `aime.txt` is already there, the script asks you to type `YES` before replacing it, and the one it replaces is kept as `aime_backup_<date>_<time>_before_restore.aime.txt` in the `backups` folder. Add `-SkipAimeFile` to the script to leave `aime.txt` alone. When restoring by hand (Method 2), copy the saved file to `DEVICE\aime.txt` yourself, or you will start as a new user.
 
-### Connect and inspect
+### Connect and inspect (optional)
 
 ```bat
 mariadb -u aime -p -h 127.0.0.1
