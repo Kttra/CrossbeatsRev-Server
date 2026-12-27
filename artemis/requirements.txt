@@ -22,3 +22,4 @@ asyncio
 uvicorn
 alembic
 python-multipart
+asciimatics

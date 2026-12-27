@@ -327,11 +327,10 @@ The TUI is a text-based admin tool for managing the server's data (users, cards,
 ```bat
 cd C:\cxbs\artemis
 venv\Scripts\activate.bat
-pip install asciimatics
 python tui.py
 ```
 
-`asciimatics` is not in `requirements.txt`, so the `pip install` is needed once. The TUI reads `config\core.yaml` and talks to the database directly, so MariaDB must be running but the ARTEMiS server does not. Use `python tui.py --config <folder>` to read a different config folder. Move around with `Tab` and the arrow keys and press buttons with `Enter`.
+The TUI reads `config\core.yaml` and talks to the database directly, so MariaDB must be running but the ARTEMiS server does not. Use `python tui.py --config <folder>` to read a different config folder. Move around with `Tab` and the arrow keys and press buttons with `Enter`.
 
 | Menu | What you can do |
 | ---- | --------------- |
