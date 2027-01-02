@@ -1,0 +1,182 @@
+
+name: Create Release
+
+on:
+  pull_request:
+    types: [closed]
+    branches:
+      - main
+
+# Serialize releases so version numbers are not generated simultaneously.
+concurrency:
+  group: automatic-release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: read
+
+jobs:
+  # Build Segatools using the existing Linux Docker build environment.
+  build-segatools:
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build Segatools
+        working-directory: segatools
+        run: |
+          docker build . -t djhackers/segatools-build:latest
+          docker run --rm \
+            -v "$PWD:/segatools" \
+            djhackers/segatools-build:latest
+
+      - name: Upload Segatools build
+        uses: actions/upload-artifact@v4
+        with:
+          name: segatools-build
+          path: segatools/build/zip/cxb/
+          if-no-files-found: error
+
+  # Package the release and publish it.
+  release:
+    needs: build-segatools
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout merged code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          fetch-depth: 0
+
+      - name: Download Segatools build
+        uses: actions/download-artifact@v4
+        with:
+          name: segatools-build
+          path: segatools/build/zip/cxb/
+
+      # Increment the latest published release's patch version.
+      - name: Determine next version
+        id: version
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $releases = gh release list --limit 1 --json tagName |
+            ConvertFrom-Json
+
+          if ($releases.Count -eq 0) {
+            throw "No previous release found."
+          }
+
+          $latest = $releases[0].tagName
+
+          if ($latest -notmatch '^v?(\d+)\.(\d+)\.(\d+)$') {
+            throw "Latest release tag '$latest' is not a valid semantic version."
+          }
+
+          $major = [int]$Matches[1]
+          $minor = [int]$Matches[2]
+          $patch = [int]$Matches[3] + 1
+
+          $version = "$major.$minor.$patch"
+
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+          Write-Host "Previous release: $latest"
+          Write-Host "Next release: v$version"
+
+      # Run the repository's existing packaging script.
+      - name: Build release packages
+        shell: pwsh
+        run: |
+          ./make_release.ps1 `
+            -Version "${{ steps.version.outputs.version }}" `
+            -SkipSegatoolsBuild
+
+      # Copy the previous release description and update its contents.
+      - name: Generate release description
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          $newVersion = "${{ steps.version.outputs.version }}"
+          $newTag = "v$newVersion"
+
+          # Get the previous published release.
+          $releases = gh release list --limit 1 --json tagName |
+            ConvertFrom-Json
+
+          if ($releases.Count -eq 0) {
+            throw "No previous release found."
+          }
+
+          $previousTag = $releases[0].tagName
+          $previousVersion = $previousTag -replace '^v', ''
+
+          Write-Host "Copying description from $previousTag"
+
+          $previousRelease = gh release view $previousTag --json body |
+            ConvertFrom-Json
+
+          $body = $previousRelease.body
+
+          if ([string]::IsNullOrWhiteSpace($body)) {
+            throw "Previous release has an empty description."
+          }
+
+          # Update version references throughout the description.
+          $body = $body.Replace($previousTag, $newTag)
+          $body = $body.Replace($previousVersion, $newVersion)
+
+          # Get information about the merged PR.
+          $pr = gh pr view $env:PR_NUMBER --json title,body |
+            ConvertFrom-Json
+
+          $prUrl = "https://github.com/$env:GITHUB_REPOSITORY/pull/$env:PR_NUMBER"
+
+          # Generate the new changelog.
+          $changelog = @"
+          ## Changes
+
+          - [$($pr.title)]($prUrl)
+          "@
+
+          if (-not [string]::IsNullOrWhiteSpace($pr.body)) {
+            $changelog += "`n`n$($pr.body)"
+          }
+
+          # Replace everything under the existing Changes heading.
+          $heading = [regex]::Match(
+            $body,
+            '(?m)^## Changes[ \t]*$'
+          )
+
+          if ($heading.Success) {
+            $body = $body.Substring(0, $heading.Index).TrimEnd()
+            $body += "`n`n$($changelog.Trim())"
+          } else {
+            $body += "`n`n$($changelog.Trim())"
+          }
+
+          # Save the final release description.
+          Set-Content -Path release-notes.md -Value $body -Encoding utf8
+
+          Write-Host "Release description generated successfully."
+
+      # Create the GitHub Release and upload both ZIP files.
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.version }}
+          name: CrossBeats Rev Server v${{ steps.version.outputs.version }}
+          body_path: release-notes.md
+          files: |
+            release/*.zip
+          fail_on_unmatched_files: true
+          make_latest: true
