@@ -1,4 +1,3 @@
-
 name: Create Release
 
 on:
@@ -7,7 +6,14 @@ on:
     branches:
       - main
 
-# Serialize releases so version numbers are not generated simultaneously.
+  workflow_dispatch:
+    inputs:
+      changes:
+        description: "Summary of changes for this manual release"
+        required: true
+        type: string
+
+# Prevent simultaneous releases from generating the same version.
 concurrency:
   group: automatic-release
   cancel-in-progress: false
@@ -17,19 +23,22 @@ permissions:
   pull-requests: read
 
 jobs:
-  # Build Segatools using the existing Linux Docker build environment.
+  # Build Segatools using the existing Fedora Docker environment.
   build-segatools:
-    if: github.event.pull_request.merged == true
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.merged == true) }}
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
+        with:
+          ref: main
 
       - name: Build Segatools
         working-directory: segatools
         run: |
           docker build . -t djhackers/segatools-build:latest
+
           docker run --rm \
             -v "$PWD:/segatools" \
             djhackers/segatools-build:latest
@@ -41,16 +50,16 @@ jobs:
           path: segatools/build/zip/cxb/
           if-no-files-found: error
 
-  # Package the release and publish it.
+  # Package and publish the release.
   release:
     needs: build-segatools
     runs-on: windows-latest
 
     steps:
-      - name: Checkout merged code
-        uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          ref: main
           fetch-depth: 0
 
       - name: Download Segatools build
@@ -59,65 +68,93 @@ jobs:
           name: segatools-build
           path: segatools/build/zip/cxb/
 
-      # Increment the latest published release's patch version.
+      # Determine the next patch version.
       - name: Determine next version
         id: version
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $releases = gh release list --limit 1 --json tagName |
+          $releases = gh release list --limit 100 --json tagName,isDraft,isPrerelease |
             ConvertFrom-Json
 
-          if ($releases.Count -eq 0) {
-            throw "No previous release found."
+          $latest = $releases |
+            Where-Object {
+              -not $_.isDraft -and -not $_.isPrerelease -and
+              $_.tagName -match '^v?(\d+)\.(\d+)\.(\d+)$'
+            } |
+            ForEach-Object {
+              $tag = $_.tagName
+
+              if ($tag -match '^v?(\d+)\.(\d+)\.(\d+)$') {
+                [PSCustomObject]@{
+                  Tag = $tag
+                  Major = [int]$Matches[1]
+                  Minor = [int]$Matches[2]
+                  Patch = [int]$Matches[3]
+                }
+              }
+            } |
+            Sort-Object Major, Minor, Patch -Descending |
+            Select-Object -First 1
+
+          if (-not $latest) {
+            throw "No valid previous stable release found."
           }
 
-          $latest = $releases[0].tagName
-
-          if ($latest -notmatch '^v?(\d+)\.(\d+)\.(\d+)$') {
-            throw "Latest release tag '$latest' is not a valid semantic version."
-          }
-
-          $major = [int]$Matches[1]
-          $minor = [int]$Matches[2]
-          $patch = [int]$Matches[3] + 1
-
-          $version = "$major.$minor.$patch"
+          $version = "$($latest.Major).$($latest.Minor).$($latest.Patch + 1)"
 
           "version=$version" >> $env:GITHUB_OUTPUT
 
-          Write-Host "Previous release: $latest"
+          Write-Host "Previous release: $($latest.Tag)"
           Write-Host "Next release: v$version"
 
-      # Run the repository's existing packaging script.
+      # Run the existing packaging script.
       - name: Build release packages
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
+
           ./make_release.ps1 `
             -Version "${{ steps.version.outputs.version }}" `
             -SkipSegatoolsBuild
 
-      # Copy the previous release description and update its contents.
+          if ($LASTEXITCODE -ne 0) {
+            throw "make_release.ps1 failed with exit code $LASTEXITCODE"
+          }
+
+      # Generate release description.
       - name: Generate release description
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          MANUAL_CHANGES: ${{ inputs.changes }}
         run: |
           $newVersion = "${{ steps.version.outputs.version }}"
           $newTag = "v$newVersion"
 
-          # Get the previous published release.
-          $releases = gh release list --limit 1 --json tagName |
+          # Get the previous published stable release.
+          $releases = gh release list --limit 100 --json tagName,isDraft,isPrerelease |
             ConvertFrom-Json
 
-          if ($releases.Count -eq 0) {
-            throw "No previous release found."
+          $previous = $releases |
+            Where-Object {
+              -not $_.isDraft -and -not $_.isPrerelease -and
+              $_.tagName -match '^v?(\d+)\.(\d+)\.(\d+)$'
+            } |
+            Sort-Object {
+              if ($_.tagName -match '^v?(\d+)\.(\d+)\.(\d+)$') {
+                [version]"$($Matches[1]).$($Matches[2]).$($Matches[3])"
+              }
+            } -Descending |
+            Select-Object -First 1
+
+          if (-not $previous) {
+            throw "No previous stable release found."
           }
 
-          $previousTag = $releases[0].tagName
-          $previousVersion = $previousTag -replace '^v', ''
+          $previousTag = $previous.tagName
 
           Write-Host "Copying description from $previousTag"
 
@@ -130,46 +167,52 @@ jobs:
             throw "Previous release has an empty description."
           }
 
-          # Update version references throughout the description.
+          # Update the previous release tag reference.
           $body = $body.Replace($previousTag, $newTag)
-          $body = $body.Replace($previousVersion, $newVersion)
 
-          # Get information about the merged PR.
-          $pr = gh pr view $env:PR_NUMBER --json title,body |
-            ConvertFrom-Json
+          # Generate changelog information.
+          if (-not [string]::IsNullOrWhiteSpace($env:PR_NUMBER)) {
+            Write-Host "Generating changelog from PR #$env:PR_NUMBER"
 
-          $prUrl = "https://github.com/$env:GITHUB_REPOSITORY/pull/$env:PR_NUMBER"
+            $pr = gh pr view $env:PR_NUMBER --json title,body |
+              ConvertFrom-Json
 
-          # Generate the new changelog.
-          $changelog = @"
-          ## Changes
+            $prUrl = "https://github.com/$env:GITHUB_REPOSITORY/pull/$env:PR_NUMBER"
 
-          - [$($pr.title)]($prUrl)
-          "@
+            $changelog = "## Changes`n`n- [$($pr.title)]($prUrl)"
 
-          if (-not [string]::IsNullOrWhiteSpace($pr.body)) {
-            $changelog += "`n`n$($pr.body)"
+            if (-not [string]::IsNullOrWhiteSpace($pr.body)) {
+              $changelog += "`n`n$($pr.body)"
+            }
+          }
+          else {
+            Write-Host "Generating changelog from manual release input."
+
+            if ([string]::IsNullOrWhiteSpace($env:MANUAL_CHANGES)) {
+              throw "Manual release requires a changes summary."
+            }
+
+            $changelog = "## Changes`n`n$($env:MANUAL_CHANGES)"
           }
 
-          # Replace everything under the existing Changes heading.
-          $heading = [regex]::Match(
-            $body,
-            '(?m)^## Changes[ \t]*$'
-          )
+          # Replace only the existing Changes section.
+          # Preserve subsequent release-note sections.
+          $pattern = '(?ms)^## Changes[ \t]*\r?\n.*?(?=^## |\z)'
 
-          if ($heading.Success) {
-            $body = $body.Substring(0, $heading.Index).TrimEnd()
-            $body += "`n`n$($changelog.Trim())"
-          } else {
-            $body += "`n`n$($changelog.Trim())"
+          if ([regex]::IsMatch($body, $pattern)) {
+            $regex = [regex]::new($pattern)
+            $body = $regex.Replace($body, "$changelog`n`n", 1).TrimEnd()
+          }
+          else {
+            $body = "$($body.TrimEnd())`n`n$changelog"
           }
 
-          # Save the final release description.
+          # Save release description.
           Set-Content -Path release-notes.md -Value $body -Encoding utf8
 
           Write-Host "Release description generated successfully."
 
-      # Create the GitHub Release and upload both ZIP files.
+      # Publish the GitHub Release.
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:

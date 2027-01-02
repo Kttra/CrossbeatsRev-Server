@@ -115,7 +115,15 @@ $excludeDirs = @('.git', '.vs', 'venv', 'logs', 'config', 'cert', 'deliver') | F
 $excludeDirs += '__pycache__'
 $excludeFiles = @('.gitignore', '.gitattributes', 'Dockerfile', 'docker-compose.yml', 'entrypoint.sh', '*.log*', '*.pyc')
 robocopy $artemis (Join-Path $staging 'artemis') /E /NFL /NDL /NJH /NJS /NP /XD $excludeDirs /XF $excludeFiles | Out-Null
-if ($LASTEXITCODE -ge 8) { throw "robocopy failed copying artemis (exit code $LASTEXITCODE)." }
+
+$robocopyExitCode = $LASTEXITCODE
+
+if ($robocopyExitCode -ge 8) {
+    throw "robocopy failed copying artemis (exit code $robocopyExitCode)."
+}
+
+# Reset LASTEXITCODE so GitHub Actions doesn't mistake it for a failure.
+$global:LASTEXITCODE = 0
 
 # default config, made from the example (the user only has to fill in a few values)
 $configDst = Join-Path $staging 'artemis\config'
