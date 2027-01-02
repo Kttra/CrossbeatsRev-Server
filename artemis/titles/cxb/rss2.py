@@ -130,7 +130,7 @@ class CxbRevSunriseS2(CxbBase):
 
     async def handle_data_extra_stage_list_request(self, data: Dict) -> Dict:
         ret_str=""
-        with open(r"titles/cxb/data/rss2/ExtraStageList.csv") as extra:
+        with open(r"titles/cxb/data/rss2/ExtraStageList.csv", encoding="shift-jis") as extra:
             lines = extra.readlines()
             for line in lines:
                 ret_str += f"{line[:-1]}\r\n"
