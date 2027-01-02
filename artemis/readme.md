@@ -23,4 +23,4 @@ Read [Games specific info](docs/game_specific_info.md) for crossbeats REV. impor
 See the [production guide](docs/prod.md) for running a production server.
 
 ## Text User Interface
-Invoke `tui.py` (with optional `-c <command dir>` parameter) for an interactive TUI to perform management actions (add, edit or delete users, cards, arcades and machines) without needing to spin up the frontend. Requires installing asciimatics via `pip install asciimatics`
+Invoke `tui.py` (with optional `-c <command dir>` parameter) for an interactive TUI to perform management actions (add, edit or delete users, cards, arcades and machines) without needing to spin up the frontend.

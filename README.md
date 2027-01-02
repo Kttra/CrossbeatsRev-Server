@@ -238,7 +238,7 @@ Run `python tui.py` from the `artemis` folder, choose **Restore Database**, pick
 
 </details>
 
-**aime.txt:** if a `.aime.txt` file with the same name as the backup sits next to it (the backup script and the TUI create one), the restore puts it back as `DEVICE\aime.txt` so you log in as the same user. If a different `aime.txt` is already there, the script asks you to type `YES` before replacing it, and the one it replaces is kept as `aime_backup_<date>_<time>_before_restore.aime.txt` in the `backups` folder. Add `-SkipAimeFile` to the script to leave `aime.txt` alone. When restoring by hand (Method 2), copy the saved file to `DEVICE\aime.txt` yourself, or you will start as a new user.
+**aime.txt:** if a `aime.txt` file with the same name as the backup sits next to it (the backup script and the TUI create one), the restore puts it back as `DEVICE\aime.txt` so you log in as the same user. If a different `aime.txt` is already there, the script asks you to type `YES` before replacing it, and the one it replaces is kept as `aime_backup_<date>_<time>_before_restore.aime.txt` in the `backups` folder. Add `-SkipAimeFile` to the script to leave `aime.txt` alone. When restoring by hand (Method 2), copy the saved file to `DEVICE\aime.txt` yourself, or you will start as a new user.
 
 ### Connect and inspect (optional)
 
@@ -327,11 +327,10 @@ The TUI is a text-based admin tool for managing the server's data (users, cards,
 ```bat
 cd C:\cxbs\artemis
 venv\Scripts\activate.bat
-pip install asciimatics
 python tui.py
 ```
 
-`asciimatics` is not in `requirements.txt`, so the `pip install` is needed once. The TUI reads `config\core.yaml` and talks to the database directly, so MariaDB must be running but the ARTEMiS server does not. Use `python tui.py --config <folder>` to read a different config folder. Move around with `Tab` and the arrow keys and press buttons with `Enter`.
+The TUI reads `config\core.yaml` and talks to the database directly, so MariaDB must be running but the ARTEMiS server does not. Use `python tui.py --config <folder>` to read a different config folder. Move around with `Tab` and the arrow keys and press buttons with `Enter`.
 
 | Menu | What you can do |
 | ---- | --------------- |

@@ -28,6 +28,13 @@ from core.const import AllnetCountryCode
 from titles.cxb.database import CxbData
 from titles.cxb.schema.static import music as music_table
 
+if os.name == "nt":
+    # The console's default OEM code page can't render the checkbox glyph
+    # asciimatics draws, so switch this console to UTF-8 before it starts.
+    import ctypes
+    ctypes.windll.kernel32.SetConsoleOutputCP(65001)
+    ctypes.windll.kernel32.SetConsoleCP(65001)
+
 try:
     from asciimatics.widgets import Frame, Layout, Text, TextBox, Button, RadioButtons, CheckBox, Divider, Label, ListBox, MultiColumnListBox, Widget
     from asciimatics.scene import Scene
